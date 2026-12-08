@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 
 import pytest
+
+import logins
 from fastapi.testclient import TestClient
 
 from scriptorium_server import db as database, members, settings
@@ -52,7 +54,7 @@ class Registry:
 
 @pytest.fixture
 def world(db, empty_schema, tmp_path):
-    """A collection, two members, and a client holding the first member's key."""
+    """A collection, two members, and a client holding the first member's login."""
     keys = [admit(db, p, "venue")[0] for p in PAPERS]
     db.execute("UPDATE items SET has_fulltext = true WHERE key = %s", (keys[0],))
     db.cursor().executemany(
@@ -62,16 +64,19 @@ def world(db, empty_schema, tmp_path):
          (keys[0], 2, "3", "Recommender systems can widen exposure to diverse news.", False)])
     embed_pending_items(db, FakeEmbedder())
     embed_pending_passages(db, FakeEmbedder())
-    key = members.add(db, "ada lovelace")
-    other = members.add(db, "grace hopper")
+    provider = logins.Provider()
+    key, other = provider.token("ada-lovelace"), provider.token("grace-hopper")
+    for name in ("ada-lovelace", "grace-hopper"):
+        logins.member(db, name)
+    logins.switch_on(tmp_path / "s.toml")
     db.commit()
     settings.set_value("limits.per_request", 50, tmp_path / "s.toml")
     settings.set_value("limits.requests_per_minute", 30, tmp_path / "s.toml")
     registry = Registry()
     app = create_app(lambda: database.connect(*empty_schema), FakeEmbedder(),
-                     settings.load(tmp_path / "s.toml"), registry)
+                     settings.load(tmp_path / "s.toml"), registry, login_fetch=provider.fetch)
     client = TestClient(app, headers={"Authorization": f"Bearer {key}",
-                                      "X-Scriptorium-Client": "0.3.0",
+                                      "X-Scriptorium-Route": "mcp",
                                       "X-Scriptorium-Agent": "test-agent"})
     return type("World", (), {"client": client, "keys": keys, "db": db, "key": key,
                               "other": other, "registry": registry, "app": app})
@@ -85,7 +90,7 @@ def log(world):
 # --- authentication, log, limits (Task 8) --------------------------------------
 
 
-def test_nothing_is_served_without_a_key(world):
+def test_nothing_is_served_without_a_login(world):
     anonymous = TestClient(world.app)
     assert anonymous.get("/v1/health").status_code == 401
     assert anonymous.get(f"/v1/items/{world.keys[0]}").status_code == 401
@@ -93,13 +98,13 @@ def test_nothing_is_served_without_a_key(world):
     for path in ("/docs", "/openapi.json", "/v1"):
         assert anonymous.get(path).status_code == 404  # no page describes the API
     reply = world.client.get("/v1/health")
-    assert reply.json() == {"status": "ok", "server": "0.1.0", "api": 1, "min_client": "0.3.0",
+    assert reply.json() == {"status": "ok", "server": "0.1.0", "api": 1,
                             "pdf_download": True, "pdf_upload": True,
                             "admin": False, "items": 5, "fulltexts": 1}
     assert [r["request"] for r in log(world)][-1] == "health"
 
 
-def test_the_web_page_is_open_and_its_contents_need_a_key(world):
+def test_the_web_page_is_open_and_its_contents_need_a_login(world):
     page = TestClient(world.app).get("/")
     assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
     assert "Scriptorium" in page.text and "/v1/contents" in page.text
@@ -107,15 +112,25 @@ def test_the_web_page_is_open_and_its_contents_need_a_key(world):
     assert [r["request"] for r in log(world)] == ["contents"]  # the page itself is not logged
 
 
-def test_unknown_key_is_refused(world):
-    for headers in ({}, {"Authorization": "Bearer scr_wrong"}, {"Authorization": world.key}):
+def test_a_request_without_an_accepted_login_is_refused_and_leaves_no_log_row(world):
+    for headers in ({}, {"Authorization": "Bearer scr_an_old_api_key"},
+                    {"Authorization": world.key}):  # the token without "Bearer"
         reply = TestClient(world.app).post("/v1/items", json={}, headers=headers)
-        assert reply.status_code == 401 and reply.json() == {"error": "unknown or revoked API key"}
-    members.revoke(world.db, "ada lovelace")
+        assert reply.status_code == 401 and "log" in reply.json()["error"]
+    assert log(world) == []  # someone without a login cannot fill the log
+    members.revoke(world.db, "ada-lovelace")
     world.db.commit()
-    assert world.client.post("/v1/items", json={}).status_code == 401
-    rows = log(world)
-    assert [r["status"] for r in rows] == [401] * 4 and {r["member"] for r in rows} == {None}
+    refused = world.client.post("/v1/items", json={})
+    assert refused.status_code == 403 and "revoked" in refused.json()["error"]
+    assert log(world) == []
+
+
+def test_a_server_without_a_login_provider_serves_no_one(db, empty_schema, tmp_path):
+    app = create_app(lambda: database.connect(*empty_schema), FakeEmbedder(),
+                     settings.load(tmp_path / "none.toml"))
+    reply = TestClient(app).post("/v1/items", json={},
+                                 headers={"Authorization": "Bearer anything"})
+    assert reply.status_code == 503 and "login.issuer" in reply.json()["error"]
 
 
 def test_log_row_holds_inputs_and_full_reply(world):
@@ -128,9 +143,10 @@ def test_log_row_holds_inputs_and_full_reply(world):
     assert [(r["key"], r["rank"]) for r in ranking] == [
         (item["key"], n) for n, item in enumerate(reply.json()["items"], 1)]
     assert len(row["reply"]["items"]) == 2 and row["duration_ms"] >= 0
-    assert (row["client_version"], row["agent"]) == ("0.3.0", "test-agent")
-    member = world.db.execute("SELECT name FROM members WHERE id = %s", (row["member"],)).fetchone()
-    assert member["name"] == "ada lovelace"
+    assert (row["client_version"], row["agent"]) == ("mcp", "test-agent")  # the route, the app
+    member = world.db.execute("SELECT subject FROM members WHERE id = %s",
+                              (row["member"],)).fetchone()
+    assert member["subject"] == "ada-lovelace"
 
 
 def test_a_refused_request_is_logged_with_its_error(world):
@@ -165,13 +181,6 @@ def test_request_over_maximum_names_the_limit(world):
     assert "asks for 51 results; the most one request may ask for is 50" in reply.json()["error"]
     assert world.client.post("/v1/items", json={"count": 50}).status_code == 200
     assert world.client.post("/v1/bibtex", json={"keys": ["k"] * 51}).status_code == 400
-
-
-def test_an_old_client_is_told_to_update(world):
-    reply = world.client.post("/v1/items", json={}, headers={"X-Scriptorium-Client": "0.0.9"})
-    assert reply.status_code == 426 and reply.json()["error"].startswith("update the client")
-    no_header = TestClient(world.app, headers={"Authorization": f"Bearer {world.key}"})
-    assert no_header.post("/v1/items", json={}).status_code == 200
 
 
 def test_a_mistyped_input_is_refused_not_ignored(world):
@@ -353,7 +362,7 @@ def test_bibtex_in_both_formats(world):
 
 def test_reply_never_contains_a_member_name(world):
     admit(world.db, paper("A uploaded paper", "Lovelace", "10.1000/z", 2024), "pdf_upload",
-          world.db.execute("SELECT id FROM members WHERE name = 'ada lovelace'").fetchone()["id"])
+          logins.member(world.db, "ada-lovelace"))
     world.db.commit()
     key = world.db.execute("SELECT key FROM items WHERE doi = '10.1000/z'").fetchone()["key"]
     replies = [
@@ -366,7 +375,7 @@ def test_reply_never_contains_a_member_name(world):
         world.client.get("/v1/health"),
     ]
     text = " ".join(r.text for r in replies).lower()
-    assert "ada lovelace" not in text and "grace hopper" not in text
+    assert "ada-lovelace" not in text and "grace-hopper" not in text
     assert "provenance_member" not in text and '"member"' not in text
     assert '"provenance":"pdf_upload"' in text.replace(" ", "")  # the kind is shown
 

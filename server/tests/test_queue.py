@@ -3,6 +3,7 @@ runs again after a restart, a failure is kept with its error and run folder."""
 
 import threading
 
+import logins
 from scriptorium_server import db as database
 from scriptorium_server.jobs import (
     claim,
@@ -38,8 +39,7 @@ def test_claim_gives_each_job_once(db, empty_schema, tmp_path):
 
 
 def test_jobs_run_oldest_first_with_their_payload_and_run_folder(db, tmp_path):
-    member = db.execute("INSERT INTO members (name, key_hash) VALUES ('m', 'h')"
-                        " RETURNING id").fetchone()["id"]
+    member = logins.member(db, "m")
     first = enqueue(db, "fulltext", {"file": "a.pdf"}, member)
     enqueue(db, "intake", {})
     job = claim(db, tmp_path)

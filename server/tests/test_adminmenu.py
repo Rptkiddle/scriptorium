@@ -5,6 +5,8 @@ import datetime
 import json
 
 import pytest
+
+import logins
 from fastapi.testclient import TestClient
 
 from scriptorium_server import db as database, jobs, members, settings
@@ -26,22 +28,25 @@ def world(db, empty_schema, tmp_path):
     key, _ = admit(db, {"itemType": "journalArticle", "title": "Echo chambers", "DOI": "10.1/a",
                         "date": "2021", "creators": []}, "venue")
     db.execute("UPDATE items SET venue_id = %s WHERE key = %s", (venue, key))
-    keys = {name: members.add(db, name) for name in ("ada", "grace")}
+    logins.switch_on(path)
+    provider = logins.Provider()
+    for name in ("ada", "grace"):
+        logins.member(db, name)
     members.set_admin(db, "ada")
     db.commit()
     app = create_app(lambda: database.connect(*empty_schema), FakeEmbedder(),
-                     settings.load(path), current=lambda: settings.load(path))
+                     settings.load(path), current=lambda: settings.load(path),
+                     login_fetch=provider.fetch)
 
     def client(name):
-        return TestClient(app, headers={"Authorization": f"Bearer {keys[name]}",
-                                        "X-Scriptorium-Client": "0.4.0"})
+        return TestClient(app, headers=provider.headers(name))
     return type("World", (), {"admin": client("ada"), "member": client("grace"), "db": db,
-                              "path": path, "tmp": tmp_path, "keys": keys})
+                              "path": path, "tmp": tmp_path})
 
 
 def changes(world):
     world.db.rollback()
-    return world.db.execute("SELECT m.name, a.action, a.target, a.before, a.after FROM admin_log a"
+    return world.db.execute("SELECT m.subject AS name, a.action, a.target, a.before, a.after FROM admin_log a"
                             " JOIN members m ON m.id = a.member ORDER BY a.id").fetchall()
 
 
@@ -99,8 +104,14 @@ def test_secrets_host_settings_and_bad_values_are_refused(world):
     assert shown["sources.openalex_api_key"]["value"] == "set"
     assert "SECRET-KEY" not in json.dumps(shown)
     assert shown["data.folder"]["changed_here"] is False
+    # host only: secrets, where the installation's parts are, who is let in (a stolen
+    # admin login must not be able to point the server at another login provider),
+    # and how long backups are kept
     for name, value in (("sources.openalex_api_key", "x"), ("data.folder", "/elsewhere"),
-                        ("database.address", "postgresql://x")):
+                        ("database.address", "postgresql://x"),
+                        ("login.issuer", "https://elsewhere.example/realms/x"),
+                        ("login.client_id", "another-client"), ("login.audience", "another"),
+                        ("backup.days_kept", "1")):
         reply = world.admin.post("/v1/admin/settings", json={"name": name, "value": value,
                                                              "confirm": True})
         assert reply.status_code == 400 and "on the host only" in reply.json()["error"]
@@ -116,28 +127,21 @@ def test_members_are_listed_with_activity_added_and_revoked(world):
     assert listed["ada"]["admin"] is True and listed["grace"]["admin"] is False
     assert listed["grace"]["requests"] == 1 and listed["grace"]["last_request"]
     assert listed["grace"]["status"] == "active"
-    add = {"action": "add", "name": "hedy"}
-    assert world.admin.post("/v1/admin/members", json=add).json()["changed"] is False
+    add = world.admin.post("/v1/admin/members", json={"action": "add", "name": "hedy",
+                                                      "confirm": True})
+    assert add.status_code == 400  # members are made by logging in, not here
     assert members.listing(world.db)[-1]["name"] == "grace"
-    reply = world.admin.post("/v1/admin/members", json={**add, "confirm": True}).json()
-    key = reply["api_key"]
-    world.db.rollback()
-    assert members.authenticate(world.db, key)["name"] == "hedy"
-    stored = world.db.execute("SELECT reply::text AS reply FROM usage_log").fetchall() \
-        + world.db.execute("SELECT after::text AS reply FROM admin_log").fetchall()
-    assert all(key not in (row["reply"] or "") for row in stored)  # shown once, logged nowhere
-    assert world.admin.post("/v1/admin/members", json={**add, "confirm": True}).status_code == 400
     revoke = {"action": "revoke", "name": "grace"}
     assert world.admin.post("/v1/admin/members", json=revoke).json()["changed"] is False
     assert world.member.get("/v1/health").status_code == 200
     assert world.admin.post("/v1/admin/members", json={**revoke, "confirm": True}).json() == {
         "changed": True, "revoked": "grace"}
-    assert world.member.get("/v1/health").status_code == 401
+    assert world.member.get("/v1/health").status_code == 403
     own = world.admin.post("/v1/admin/members", json={"action": "revoke", "name": "ada",
                                                       "confirm": True})
     assert own.status_code == 400 and "yourself" in own.json()["error"]
     assert [(c["action"], c["target"]) for c in changes(world)] == [
-        ("members.add", "hedy"), ("members.revoke", "grace")]
+        ("members.revoke", "grace")]
 
 
 def test_venues_are_listed_with_their_items_added_and_removed(world):
@@ -197,7 +201,7 @@ def test_runs_are_listed_and_started_as_jobs(world):
 
 
 def test_jobs_are_listed_shown_and_a_failed_one_is_retried(world):
-    grace = world.db.execute("SELECT id FROM members WHERE name = 'grace'").fetchone()["id"]
+    grace = world.db.execute("SELECT id FROM members WHERE subject = 'grace'").fetchone()["id"]
     ids = [jobs.enqueue(world.db, "fulltext", {"identifier": f"10.1/{n}"}, grace) for n in range(3)]
     world.db.execute("UPDATE jobs SET status = 'failed', error = %s WHERE id = %s",
                      ("GrobidUnavailable: no answer\nmore", ids[0]))
@@ -231,12 +235,12 @@ def test_overview_shows_the_last_backup_and_recent_changes(world):
     result = backups.backup(world.db, world.tmp / "data", world.tmp / "backups", 14,
                             now=datetime.datetime(2026, 11, 23, 3, 5))
     world.db.commit()
-    world.admin.post("/v1/admin/settings", json={"name": "backup.days_kept", "value": "30",
+    world.admin.post("/v1/admin/settings", json={"name": "limits.per_request", "value": "30",
                                                  "confirm": True})
     reply = world.admin.get("/v1/admin/overview").json()
     assert reply["schedule"]["last_backup"]["run"] == "2026-11-23-030500"
     assert f"{len(result['tables'])} tables" in reply["schedule"]["last_backup"]["summary"]
-    assert reply["recent_admin_changes"][0]["target"] == "backup.days_kept"
+    assert reply["recent_admin_changes"][0]["target"] == "limits.per_request"
     assert reply["recent_admin_changes"][0]["by"] == "ada"
 
 
@@ -245,7 +249,7 @@ def test_a_schedule_change_that_starts_a_run_says_so(world):
     from scriptorium_server import adminmenu
 
     def ask(name, value, moment=now):
-        ada = {"id": world.db.execute("SELECT id FROM members WHERE name = 'ada'").fetchone()["id"],
+        ada = {"id": world.db.execute("SELECT id FROM members WHERE subject = 'ada'").fetchone()["id"],
                "name": "ada"}
         return adminmenu.settings_request(world.db, ada, settings.load(world.path), name, value,
                                           now=moment)

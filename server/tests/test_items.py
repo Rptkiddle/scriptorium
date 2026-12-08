@@ -5,6 +5,8 @@ import threading
 
 import pytest
 
+import logins
+
 from scriptorium_server import db as database
 from scriptorium_server.items import admit, get, holder, to_record
 
@@ -135,8 +137,7 @@ def test_a_second_preprint_is_recorded_on_the_first_and_carried_to_the_published
 
 
 def test_provenance_kind_is_kept_from_first_admission(db):
-    member = db.execute("INSERT INTO members (name, key_hash) VALUES ('m', 'h')"
-                        " RETURNING id").fetchone()["id"]
+    member = logins.member(db, "m")
     key, _ = admit(db, PREPRINT, "pdf_upload", member)
     admit(db, PREPRINT, "activity")
     admit(db, PUBLISHED, "venue")

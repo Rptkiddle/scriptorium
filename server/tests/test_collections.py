@@ -3,6 +3,8 @@ recorded by workflow runs, the collections filter, and what the usage log
 keeps of a search."""
 
 import pytest
+
+import logins
 from fastapi.testclient import TestClient
 
 from scriptorium_server import db as database, members, settings
@@ -23,13 +25,16 @@ def world(db, empty_schema, tmp_path, monkeypatch):
                        "date": "2021", "abstractNote": title, "creators": []}, "venue")[0]
             for n, title in enumerate(TITLES)]
     embed_pending_items(db, FakeEmbedder())
-    api_keys = {name: members.add(db, name) for name in ("ada", "grace")}
+    logins.switch_on(tmp_path / "s.toml")
+    provider = logins.Provider()
+    for name in ("ada", "grace"):
+        logins.member(db, name)
     db.commit()
     app = create_app(lambda: database.connect(*empty_schema), FakeEmbedder(),
-                     settings.load(tmp_path / "none.toml"))
+                     settings.load(tmp_path / "s.toml"), login_fetch=provider.fetch)
 
     def client(name):
-        return TestClient(app, headers={"Authorization": f"Bearer {api_keys[name]}"})
+        return TestClient(app, headers=provider.headers(name))
     ada, grace = client("ada"), client("grace")
 
     def post(who, path, **body):

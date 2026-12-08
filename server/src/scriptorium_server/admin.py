@@ -15,7 +15,7 @@ from scriptorium_server import seed as seeding
 from scriptorium_server import venues as subscriptions
 
 app = typer.Typer(no_args_is_help=True, help="Administer a Scriptorium server.")
-members_app = typer.Typer(no_args_is_help=True, help="Members and their API keys.")
+members_app = typer.Typer(no_args_is_help=True, help="Members: list, make an admin, revoke.")
 venues_app = typer.Typer(no_args_is_help=True, help="The venues new items are harvested from.")
 jobs_app = typer.Typer(no_args_is_help=True, help="Background jobs and their failures.")
 settings_app = typer.Typer(no_args_is_help=True, help="The server's settings.")
@@ -391,18 +391,6 @@ def passages_clean_stamps(
 # --- members -------------------------------------------------------------------
 
 
-@members_app.command("add")
-def members_add(name: str) -> None:
-    """Add a member and print their API key, once."""
-    with connect() as conn:
-        try:
-            key = members.add(conn, name)
-        except ValueError as exc:
-            _fail(str(exc))
-    typer.echo(f"Member {name.strip()!r} added. Their API key, shown this once and not stored:")
-    typer.echo(key)
-
-
 @members_app.command("list")
 def members_list() -> None:
     """List members."""
@@ -413,7 +401,7 @@ def members_list() -> None:
     for row in rows:
         state = f"revoked {_when(row['revoked_at'])}" if row["revoked_at"] else "active"
         typer.echo(f"{row['id']}\t{row['name']}\tadded {_when(row['created_at'])}\t{state}"
-                   + ("\tlogs in" if row["login"] else "") + ("\tadmin" if row["admin"] else ""))
+                   + ("" if row["login"] else "\tno login") + ("\tadmin" if row["admin"] else ""))
 
 
 @members_app.command("admin")
@@ -421,9 +409,9 @@ def members_admin(
     name: str,
     remove: Annotated[bool, typer.Option("--remove", help="Make them a plain member again.")] = False,
 ) -> None:
-    """Make a member an admin: their client then shows the admin menu
-    (after it restarts). Only this command gives or takes the mark. NAME is
-    the member's name: for a member who logs in, the login's identifier."""
+    """Make a member an admin: their agent then has the admin menu. Only
+    this command gives or takes the mark. NAME is the login's identifier
+    for the person, as `members list` shows it."""
     with connect() as conn:
         found = members.set_admin(conn, name, not remove)
     if not found:
@@ -433,8 +421,8 @@ def members_admin(
 
 @members_app.command("revoke")
 def members_revoke(name: str) -> None:
-    """Refuse a member's API key and login from now on. NAME is the
-    member's name: for a member who logs in, the login's identifier."""
+    """Refuse a member's login from now on. NAME is the login's identifier
+    for the person, as `members list` shows it."""
     with connect() as conn:
         found = members.revoke(conn, name)
     if not found:

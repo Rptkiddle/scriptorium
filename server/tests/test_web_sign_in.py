@@ -60,18 +60,27 @@ def error_of(reply):
     return unquote(location.removeprefix("/#signin-error="))
 
 
+def agree(browser):
+    """Accept the notice as the person signed in on the page."""
+    from scriptorium_server import notice
+    assert browser.post("/v1/notice/accept", json={"notice": notice.text_id()},
+                        headers=WEB).status_code == 200
+
+
 def test_signing_in_makes_a_member_and_a_session(world):
     reply = sign_in(world.browser)
     assert reply.status_code == 303 and reply.headers["location"] == "/"
     assert world.browser.get("/auth/me", headers=WEB).json() == {"name": "Ada Lovelace",
                                                                   "admin": False}
+    assert world.browser.get("/v1/contents", headers=WEB).status_code == 428  # the notice first
+    agree(world.browser)
     contents = world.browser.get("/v1/contents", headers=WEB)
     assert contents.status_code == 200 and contents.json() == {"items": 0, "venues": 0}
     world.db.rollback()
     log = world.db.execute("SELECT m.name, m.issuer, m.subject, l.request FROM usage_log l"
                            " JOIN members m ON m.id = l.member").fetchall()
-    assert [dict(r) for r in log] == [{"name": None, "issuer": ISSUER, "subject": "sub-ada",
-                                       "request": "contents"}]   # no name stored
+    assert {(r["name"], r["issuer"], r["subject"]) for r in log} == {(None, ISSUER, "sub-ada")}
+    assert [r["request"] for r in log][-1] == "contents"   # no name stored
 
 
 def test_a_second_sign_in_finds_the_same_member(world):
@@ -95,7 +104,7 @@ def test_the_page_and_the_client_lead_to_one_member(world):
 
 
 def test_a_sign_in_never_takes_over_a_member_of_the_same_name(world):
-    members.add(world.db, "Ada Lovelace")
+    world.db.execute("INSERT INTO members (name) VALUES ('Ada Lovelace')")  # a row of before logins
     world.db.commit()
     sign_in(world.browser)
     world.db.rollback()
@@ -108,6 +117,7 @@ def test_the_session_counts_only_with_the_web_header(world):
     assert world.browser.get("/v1/contents").status_code == 401     # a page on another site
     assert world.browser.get("/auth/me").status_code == 401
     assert world.browser.post("/auth/logout").status_code == 403
+    agree(world.browser)
     assert world.browser.get("/v1/contents", headers=WEB).status_code == 200
 
 

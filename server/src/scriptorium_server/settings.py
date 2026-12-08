@@ -50,7 +50,8 @@ class Setting:
     accepts: str = ""  # what a valid value is, for the error message
     secret: bool = False
     effect: str = RESTART  # when a changed value takes effect
-    host: bool = False  # where the installation's parts are: changed on the host only
+    host: bool = False  # changed on the host only: where the installation's parts are, who
+    #                     is let in, and how long backups are kept
 
 
 def _between(low: int, high: int) -> Callable[[int], bool]:
@@ -79,7 +80,7 @@ SETTINGS: tuple[Setting, ...] = (
             "Folder the backup writes to.", _absolute, "an absolute path", host=True),
     Setting("backup.days_kept", 14,
             "Backups older than this many days are removed.", _between(1, 3650),
-            "a whole number from 1 to 3650", effect=NEXT_RUN),
+            "a whole number from 1 to 3650", effect=NEXT_RUN, host=True),
     Setting("surveillance.day", "monday",
             "Day of the week on which the worker harvests new items from the subscribed"
             " venues and then writes the backup. `off` switches the schedule off (a run"
@@ -103,23 +104,20 @@ SETTINGS: tuple[Setting, ...] = (
             "a whole number from 1 to 16", effect=NEXT_RUN),
     Setting("login.issuer", "",
             "Address of the OpenID Connect provider members log in at, e.g."
-            " https://auth.example.org/realms/lab. Empty switches login off: members"
-            " then use API keys only. Anyone the provider lets log in becomes a member"
-            " at their first request.",
+            " https://auth.example.org/realms/lab. Anyone the provider lets log in becomes"
+            " a member at their first request. Empty: nobody can be served.",
             lambda v: v == "" or v.startswith("https://"),
-            "an address starting with https://, or empty", effect=AT_ONCE),
-    Setting("login.client_id", "scriptorium-client",
-            "The name the provider knows the Scriptorium client by (a public client"
-            " with PKCE). The server accepts only tokens issued to it.",
-            lambda v: bool(str(v).strip()), "a client id", effect=AT_ONCE),
+            "an address starting with https://, or empty", effect=AT_ONCE, host=True),
+    Setting("login.client_id", "scriptorium-mcp",
+            "The client id the provider knows the members' agent apps by (a public client"
+            " with PKCE). The server accepts only tokens issued to it. Several ids are"
+            " separated by spaces.",
+            lambda v: bool(str(v).strip()), "one or more client ids", effect=AT_ONCE,
+            host=True),
     Setting("login.audience", "scriptorium-api",
             "The audience a token must name to be accepted here; the provider adds it"
-            " to the tokens of the Scriptorium client.",
-            lambda v: bool(str(v).strip()), "an audience name", effect=AT_ONCE),
-    Setting("login.keys", "on",
-            "Whether API keys are still accepted while a login provider is set. Set to"
-            " off once every member logs in.",
-            lambda v: v in ("on", "off"), "on or off", effect=AT_ONCE),
+            " to the tokens of the client above.",
+            lambda v: bool(str(v).strip()), "an audience name", effect=AT_ONCE, host=True),
     Setting("limits.per_request", 1000,
             "The most items or passages one request may ask for.", _between(1, 100_000),
             "a whole number from 1 to 100000", effect=AT_ONCE),
@@ -129,6 +127,9 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("limits.upload_megabytes", 100,
             "The largest PDF a member may upload, in megabytes.", _between(1, 2000),
             "a whole number from 1 to 2000", effect=AT_ONCE),
+    Setting("limits.uploads_per_day", 500,
+            "The most PDFs one member may upload in a day.", _between(1, 100_000),
+            "a whole number from 1 to 100000", effect=AT_ONCE),
     Setting("files.pdf_download", "on",
             "Whether the server hands held PDFs to members. Set to off where members may"
             " not receive them; full texts stay searchable. Takes effect at once.",
@@ -183,6 +184,7 @@ SETTINGS: tuple[Setting, ...] = (
             secret=True),
 )
 _BY_NAME = {s.name: s for s in SETTINGS}
+RETIRED = {"login.keys"}  # settings of earlier versions: ignored where a file still names them
 
 
 class Settings:
@@ -236,6 +238,8 @@ def _read(path: Path) -> dict[str, str | int]:
             raise SettingsError(f"{path}: {section!r} is outside a section")
         for key, value in entries.items():
             name = f"{section}.{key}"
+            if name in RETIRED:
+                continue
             if name not in _BY_NAME:
                 raise SettingsError(f"{path}: unknown setting {name!r}")
             values[name] = _valid(_BY_NAME[name], value)

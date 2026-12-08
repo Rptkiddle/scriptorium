@@ -7,6 +7,8 @@ import json
 
 import pikepdf
 import pytest
+
+import logins
 from fastapi.testclient import TestClient
 
 from scriptorium_server import db as database, jobs, members, settings
@@ -48,17 +50,20 @@ def pdf_bytes(note="a") -> bytes:
 @pytest.fixture
 def world(db, empty_schema, tmp_path):
     key, _ = admit(db, RECORD, "venue")
-    ada, grace = members.add(db, "ada"), members.add(db, "grace")
+    provider = logins.Provider()
+    ada, grace = "ada", "grace"
+    for name in (ada, grace):
+        logins.member(db, name)
     db.commit()
     path = tmp_path / "s.toml"
     settings.set_value("data.folder", str(tmp_path / "data"), path)
     settings.set_value("limits.upload_megabytes", 1, path)
+    logins.switch_on(path)
     app = create_app(lambda: database.connect(*empty_schema), FakeEmbedder(), settings.load(path),
-                     current=lambda: settings.load(path))
+                     current=lambda: settings.load(path), login_fetch=provider.fetch)
 
-    def client(api_key):
-        return TestClient(app, headers={"Authorization": f"Bearer {api_key}",
-                                        "X-Scriptorium-Client": "0.3.0"})
+    def client(name):
+        return TestClient(app, headers=provider.headers(name))
 
     ctx = Context(grobid=FakeGrobid(), tei=TeiStore(tmp_path / "data" / "tei"),
                   files=FileStore(tmp_path / "data"), embedder=FakeEmbedder())
@@ -187,7 +192,7 @@ def test_a_pdf_without_a_doi_is_matched_by_its_title(world):
 def test_a_failed_donation_tells_the_member_plainly(world):
     world.db.execute("INSERT INTO jobs (kind, payload, member, status, error) SELECT 'fulltext',"
                      " '{}', id, 'failed', 'GrobidUnavailable: GROBID at http://grobid:8070 did not"
-                     " answer' FROM members WHERE name = 'ada'")
+                     " answer' FROM members WHERE subject = 'ada'")
     world.db.commit()
     (d,) = world.ada.get("/v1/pdf_uploads").json()["uploads"]
     assert d["state"] == "failed" and "grobid:8070" not in d["result"]

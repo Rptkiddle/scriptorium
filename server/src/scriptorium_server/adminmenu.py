@@ -166,40 +166,24 @@ def settings_request(conn: psycopg.Connection, member: dict, current: settings.S
 
 def members_request(conn: psycopg.Connection, member: dict, action: str = "list",
                     name: str | None = None, confirm: bool = False) -> dict:
-    """list: every member with their activity. add: a new member and their
-    key, shown once. revoke: refuse a member's key and login from now on.
-    A member who logs in is named by the login provider's identifier."""
+    """list: every member with their activity. revoke: refuse a member's
+    login from now on. A member is named by the login provider's identifier
+    for the person; members are made by logging in, not here."""
     if action == "list":
         rows = members.activity(conn)
         return {"members": [{
-            "name": r["name"], "logs_in": r["login"], "admin": r["admin"],
+            "name": r["name"], "admin": r["admin"],
             "status": "revoked" if r["revoked_at"] else "active",
             "added": _iso(r["created_at"]), "revoked": _iso(r["revoked_at"]),
             "last_request": _iso(r["last_request"]), "requests": r["requests"],
             "requests_last_7_days": r["requests_7_days"], "pdf_uploads": r["pdf_uploads"],
             "pdf_uploads_stored": r["pdf_uploads_stored"]} for r in rows],
-            "note": "A member the server made at their first login is named by the login"
-                    " provider's identifier for the person; a member given a key has the"
-                    " name they were given. Admins are made on the host:"
+            "note": "A member is made at their first login and named by the login provider's"
+                    " identifier for the person. Admins are made on the host:"
                     " `scriptorium members admin <name>`."}
     name = (name or "").strip()
     if not name:
         raise Invalid(f"{action} needs the member's name")
-    if action == "add":
-        if members.find(conn, name) is not None:
-            raise Invalid(f"there is already a member named {name!r}")
-        if not confirm:
-            return _preview({"add_member": name, "what_happens":
-                             "the member is created and their API key is shown here once; it"
-                             " is stored nowhere, so pass it on at once"})
-        try:
-            key = members.add(conn, name)
-        except ValueError as exc:
-            raise Invalid(str(exc)) from exc
-        record(conn, member["id"], "members.add", name)
-        return {"changed": True, "added": name, "api_key": key,
-                "note": "This key is shown this once and is not stored. Give it to the member"
-                        " privately; they enter it with `scriptorium-client setup`."}
     if action == "revoke":
         row = members.find(conn, name)
         if row is None or row["revoked_at"]:
@@ -209,12 +193,12 @@ def members_request(conn: psycopg.Connection, member: dict, action: str = "list"
             raise Invalid("you cannot revoke yourself here; another admin can, or the host")
         if not confirm:
             return _preview({"revoke_member": shown, "what_happens":
-                             "their key and their login are refused from now on; what they"
-                             " uploaded, their collections and the usage log stay"})
+                             "their login is refused from now on; what they uploaded, their"
+                             " collections and the usage log stay"})
         members.revoke(conn, name)
         record(conn, member["id"], "members.revoke", shown, "active", "revoked")
         return {"changed": True, "revoked": shown}
-    raise Invalid("action must be list, add or revoke")
+    raise Invalid("action must be list or revoke")
 
 
 # -- venues ---------------------------------------------------------------------

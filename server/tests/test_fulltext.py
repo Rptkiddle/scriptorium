@@ -4,6 +4,8 @@ and an unavailable GROBID is reported as such."""
 
 import pytest
 
+import logins
+
 from scriptorium_server.fulltext import ParseError, parse_pdf
 from scriptorium_server.grobid import GrobidUnavailable
 from scriptorium_server.tei import TeiStore
@@ -193,7 +195,7 @@ def test_a_donated_pdf_becomes_passages_and_one_stripped_file(db, ctx, pdf_uploa
 
 def test_wrong_document_fails_and_is_not_kept(db, ctx, pdf_upload, tmp_path):
     key, _ = collection.admit(db, RECORD, "venue")
-    member = members.add(db, "ada") and db.execute("SELECT id FROM members").fetchone()["id"]
+    member = logins.member(db, "ada")
     pdf = pdf_upload()
     wrong = FakeTeiGrobid(tei_of("A model of opinion dynamics", ["Smith"]))
     jobs.enqueue(db, "fulltext", {"file": str(pdf), "item": key}, member)
@@ -210,7 +212,7 @@ def test_wrong_document_fails_and_is_not_kept(db, ctx, pdf_upload, tmp_path):
 
 
 def test_donation_outside_collection_creates_item(db, ctx, pdf_upload):
-    members.add(db, "ada")
+    logins.member(db, "ada")
     member = db.execute("SELECT id FROM members").fetchone()["id"]
     db.commit()
     asked = []

@@ -1,9 +1,8 @@
-"""The API: one request per client tool (Table 1 of the README), under /v1.
-Nothing is served without a member's API key or login, except /v1/login,
-which tells a client where members log in, the web page at /, which holds
-no data, and the page's sign-in under /auth: members sign in there through
-the same login provider and the page then sends its session with each
-request (see web.py).
+"""The API: one request per operation, under /v1. Nothing is served
+without a member's login, except the web page at /, which holds no data,
+and the page's sign-in under /auth: members sign in there through the same
+login provider and the page then sends its session with each request (see
+web.py).
 
 Every request goes through auth.handle(), which
 authenticates, applies the limits and writes the usage log. The request
@@ -22,7 +21,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from scriptorium_server import __version__, adminmenu, auth, files, members, oidc, retrieval, web
+from scriptorium_server import (__version__, adminmenu, auth, endpoint, exchange, files, links,
+                                members, notice, oidc, retrieval, web)
 from scriptorium_server import login as member_login
 from scriptorium_server import collections as member_collections
 from scriptorium_server.filestore import FileStore
@@ -98,6 +98,22 @@ class BibtexBody(_Body):
     keys: list[str]
     format: str = "biblatex"
     abstracts: bool = False
+
+
+class BibImportBody(_Body):
+    text: str = Field(description="The text of a .bib file.")
+    collection: str | None = Field(
+        None, description="An active collection of the member, by number or name, to add the"
+                          " items to; a new name makes a new collection.")
+
+
+class UploadLinkBody(_Body):
+    files: int = Field(20, ge=1, le=500, description="How many PDFs the address accepts.")
+
+
+class ExportLinkBody(_Body):
+    collection: str = Field(description="One of the member's collections, by number or name.")
+    format: str = Field("biblatex", description="biblatex, bibtex or csv.")
 
 
 class CollectionsListBody(_Body):
@@ -218,8 +234,11 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
     `login_fetch(address)` reads the login provider's public pages;
     `provider` is the web page's client at that provider (without it, the
     one login.issuer and the web settings name, if they name one)."""
+    # The MCP endpoint (endpoint.py) is part of this application: its tools
+    # make the /v1 requests below, inside this process.
+    mcp_app = endpoint.build(lambda: app).http_app(path=endpoint.PATH)
     app = FastAPI(title="Scriptorium", version=__version__, docs_url=None, redoc_url=None,
-                  openapi_url=None)
+                  openapi_url=None, lifespan=mcp_app.lifespan)
     data = Path(str(settings["data.folder"]))
     store = FileStore(data)
 
@@ -233,9 +252,21 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
 
     login = member_login.Login(live, login_fetch or member_login.fetch_json)
 
-    def serve(request: Request, name: str, inputs: dict, run) -> Any:
+    def serve(request: Request, name: str, inputs: dict, run, notice_free: bool = False) -> Any:
         return auth.handle(connect, request, name, inputs, run, limit("requests_per_minute"),
-                           login)
+                           login, notice_free)
+
+    def public_address(request: Request | None = None) -> str:
+        """The address members reach this server at: the setting web.address,
+        else the address this request came to."""
+        return (str(live()["web.address"]) or str(request.base_url if request else "")).rstrip("/")
+
+    def unlogged(reply: dict, **kept) -> JSONResponse:
+        """A reply that holds a link: the usage log keeps `kept` in its place,
+        since whoever reads a link can use it."""
+        response = JSONResponse(reply)
+        response.logged = {**kept, "link": "(a link; not kept in the log)"}
+        return response
 
     def switched_on(name: str) -> bool:
         return live()[name] == "on"
@@ -351,6 +382,93 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         response.delete_cookie(web.SESSION_COOKIE, path="/")
         return response
 
+    # -- the MCP endpoint's public document (endpoint.py) ---------------------------
+
+    @app.get(endpoint.METADATA_PATH, include_in_schema=False)
+    @app.get(endpoint.METADATA_PATH + endpoint.PATH, include_in_schema=False)
+    def where_members_log_in(request: Request) -> Any:
+        """Tells an agent app which login provider this server trusts."""
+        return JSONResponse(endpoint.resource_metadata(login, public_address(request)),
+                            headers={"Cache-Control": "max-age=300"})
+
+    @app.get("/v1/me")
+    def me(request: Request) -> Any:
+        """Who the server takes the caller for: the member's identifier,
+        whether they are an admin, and whether they have accepted the notice."""
+        def run(conn, member):
+            return {"member": member["name"], "admin": bool(member.get("admin")),
+                    "notice_accepted": notice.accepted(conn, member["id"])}
+        return serve(request, "me", {}, run, notice_free=True)
+
+    # -- the notice (notice.py) -------------------------------------------------------
+    # The three requests a member may make before accepting the notice, and
+    # the page a personal link opens.
+
+    class NoticeBody(_Body):
+        notice: str = Field(description="The id of the notice text the member accepted.")
+
+    @app.get("/v1/notice")
+    def notice_state(request: Request) -> Any:
+        """The notice, and whether this member has accepted the current text."""
+        def run(conn, member):
+            return {"accepted": notice.accepted(conn, member["id"]), "notice": notice.text_id(),
+                    "dialog": notice.DIALOG, "text": notice.NOTICE}
+        return serve(request, "notice", {}, run, notice_free=True)
+
+    @app.post("/v1/notice/accept")
+    def notice_accept(request: Request, body: NoticeBody) -> Any:
+        """Record that the member accepted the notice in their agent app's
+        dialog. The id says which text they saw: an older one is refused."""
+        def run(conn, member):
+            if body.notice != notice.text_id():
+                raise auth.Refused(400, "the notice has changed since it was shown; show the"
+                                        " member the current text")
+            notice.accept(conn, member["id"], "dialog")
+            return {"accepted": True, "notice": notice.text_id()}
+        return serve(request, "notice/accept", body.model_dump(), run, notice_free=True)
+
+    @app.post("/v1/notice/link")
+    def notice_link(request: Request) -> Any:
+        """A personal link to the page on which the member accepts the notice,
+        for an agent app that cannot show a dialog. It works once, for a
+        quarter of an hour."""
+        def run(conn, member):
+            token = links.make(conn, "notice", member["id"], {"notice": notice.text_id()},
+                               notice.LINK_MINUTES)
+            return unlogged({"link": f"{public_address(request)}/notice/{token}",
+                             "minutes": notice.LINK_MINUTES}, minutes=notice.LINK_MINUTES)
+        return serve(request, "notice/link", {}, run, notice_free=True)
+
+    def notice_page(text: str, status: int = 200) -> HTMLResponse:
+        # the address holds the link's secret: it is not passed on, kept or framed
+        return HTMLResponse(text, status_code=status, headers={
+            "Referrer-Policy": "no-referrer", "Cache-Control": "no-store",
+            "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline';"
+                                       " form-action 'self'; frame-ancestors 'none'"})
+
+    def current_notice(row: dict | None) -> bool:
+        return row is not None and row["payload"].get("notice") == notice.text_id()
+
+    @app.get("/notice/{token}", include_in_schema=False)
+    def notice_show(token: str) -> HTMLResponse:
+        with connect() as conn:
+            valid = current_notice(links.find(conn, "notice", token))
+        if not valid:
+            return notice_page(notice.page_no_longer_valid(), 410)
+        return notice_page(notice.page_to_accept(f"/notice/{quote(token, safe='')}"))
+
+    @app.post("/notice/{token}", include_in_schema=False)
+    def notice_accept_on_page(token: str) -> HTMLResponse:
+        with connect() as conn:
+            row = links.use(conn, "notice", token)
+            if not current_notice(row):
+                conn.rollback()
+                return notice_page(notice.page_no_longer_valid(), 410)
+            notice.accept(conn, row["member"], "link")
+            conn.commit()
+        return notice_page(notice.page_accepted())
+
     @app.get("/v1/contents")
     def contents(request: Request) -> Any:
         """The number of items and of venues with items, for the web page."""
@@ -361,19 +479,11 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         """Whether the server answers, and the size of the collection."""
         def run(conn, member):
             return {"status": "ok", "server": __version__, "api": API_VERSION,
-                    "min_client": ".".join(map(str, auth.MIN_CLIENT)),
                     "pdf_download": switched_on("files.pdf_download"),
                     "pdf_upload": switched_on("files.pdf_upload"),
                     "admin": bool(member.get("admin")),
                     **retrieval.collection_size(conn)}
         return serve(request, "health", {}, run)
-
-    @app.get("/v1/login")
-    def login_details() -> Any:
-        """Where members log in: the provider's address and the client id
-        (both empty when the server uses API keys only). Served without a
-        key, since a client needs it before the member can log in."""
-        return login.described()
 
     @app.post("/v1/lookup")
     def lookup(body: LookupBody, request: Request) -> Any:
@@ -437,9 +547,134 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
             return retrieval.bibtex(conn, body.keys, body.format, body.abstracts)
         return serve(request, "bibtex", body.model_dump(), run)
 
+    @app.post("/v1/bibtex/import")
+    def bibtex_import(body: BibImportBody, request: Request) -> Any:
+        """Look up the entries of a member's .bib file by their DOI or arXiv
+        ID, adding from the registry what is not held, and, when a
+        collection is named, file what was found under it."""
+        def run(conn, member):
+            try:
+                reply = exchange.import_bib(conn, body.text, member["id"], registry,
+                                            limit("per_request"))
+                if body.collection and reply["found"]:
+                    filed = member_collections.add(conn, member["id"], body.collection,
+                                                   reply["found"])
+                    reply["collection"] = {k: filed[k] for k in (
+                        "collection", "name", "new_collection", "added", "item_count")}
+            except (ValueError, member_collections.Invalid) as exc:
+                raise auth.Refused(400, str(exc)) from exc
+            except member_collections.NotFound as exc:
+                raise auth.Refused(404, str(exc)) from exc
+            return reply
+        return serve(request, "bibtex/import", {"characters": len(body.text),
+                                                "collection": body.collection}, run)
+
     # -- files ---------------------------------------------------------------------
     # A PDF never enters the usage log: uploads and downloads are logged by
     # identifier, size and hash, and the list of held PDFs by its length.
+
+    UPLOAD_MINUTES, EXPORT_MINUTES = 30, 15
+
+    def uploads_left(conn, member_id: int) -> int:
+        """How many more PDFs the member may upload today."""
+        sent = conn.execute("SELECT count(*) AS n FROM jobs WHERE kind = 'fulltext' AND member = %s"
+                            " AND created_at > now() - interval '1 day'", (member_id,)).fetchone()["n"]
+        return limit("uploads_per_day") - sent
+
+    @app.post("/v1/upload/link")
+    def upload_link(body: UploadLinkBody, request: Request) -> Any:
+        """An address the member's agent sends PDFs to, one request per file:
+        it acts for this member, takes the number of files asked for, and
+        lasts half an hour."""
+        def run(conn, member):
+            if not switched_on("files.pdf_upload"):
+                raise auth.Refused(403, "this server does not accept donated PDFs at present")
+            left = uploads_left(conn, member["id"])
+            if left <= 0:
+                raise auth.Refused(429, f"a member may upload at most {limit('uploads_per_day')}"
+                                        " PDFs a day; try again tomorrow")
+            files_ = min(body.files, left)
+            token = links.make(conn, "upload", member["id"], {}, UPLOAD_MINUTES, files_)
+            return unlogged({"address": f"{public_address(request)}/upload/{token}",
+                             "files": files_, "minutes": UPLOAD_MINUTES,
+                             "megabytes_per_file": limit("upload_megabytes")},
+                            files=files_, minutes=UPLOAD_MINUTES)
+        return serve(request, "upload/link", body.model_dump(), run)
+
+    @app.post("/upload/{token}", include_in_schema=False)
+    async def upload_by_link(token: str, request: Request,
+                             identifier: str | None = Query(None), item: str | None = Query(None)
+                             ) -> Any:
+        """Receive one PDF (the request body) for the member whose link this is."""
+        upload_bytes = limit("upload_megabytes") * 1024 * 1024
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > upload_bytes:
+            return JSONResponse({"error": f"the PDF is larger than {upload_bytes // 1048576} MB,"
+                                          " the largest a member may donate"}, status_code=413)
+
+        def take():
+            with connect() as conn:
+                row = links.use(conn, "upload", token)
+                conn.commit()
+                return row
+        row = await run_in_threadpool(take)
+        if row is None:
+            return JSONResponse({"error": "this upload address has been used up or is no longer"
+                                          " valid; ask Scriptorium for a new one"}, status_code=410)
+        chunks, size = [], 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > upload_bytes:
+                return JSONResponse({"error": f"the PDF is larger than {upload_bytes // 1048576}"
+                                              " MB, the largest a member may donate"},
+                                    status_code=413)
+            chunks.append(chunk)
+        body = b"".join(chunks)
+        inputs = {"identifier": identifier, "item": item, "bytes": size,
+                  "sha256": hashlib.sha256(body).hexdigest()}
+
+        def run(conn, member):
+            if not switched_on("files.pdf_upload"):
+                raise auth.Refused(403, "this server does not accept donated PDFs at present")
+            try:
+                return files.receive(conn, body, member["id"], data / "holding", identifier, item)
+            except ValueError as exc:
+                raise auth.Refused(400, str(exc)) from exc
+        return await run_in_threadpool(
+            lambda: auth.handle(connect, request, "files/pdf_upload", inputs, run,
+                                limit("requests_per_minute"), login, member={"id": row["member"]}))
+
+    @app.post("/v1/export/link")
+    def export_link(body: ExportLinkBody, request: Request) -> Any:
+        """A link to one of the member's collections as a file (.bib, or a
+        table with each item's rank), for a quarter of an hour."""
+        def work(conn, member):
+            exchange.collection_file(conn, member, body.collection, body.format)  # it exists
+            token = links.make(conn, "export", member, body.model_dump(), EXPORT_MINUTES, uses=3)
+            return unlogged({"link": f"{public_address(request)}/export/{token}",
+                             "minutes": EXPORT_MINUTES, "format": body.format},
+                            minutes=EXPORT_MINUTES, format=body.format)
+        return own(request, "export/link", body.model_dump(), work)
+
+    @app.get("/export/{token}", include_in_schema=False)
+    def export_by_link(token: str) -> Response:
+        with connect() as conn:
+            row = links.use(conn, "export", token)
+            if row is None:
+                conn.rollback()
+                return JSONResponse({"error": "this link has been used up or is no longer valid;"
+                                              " ask Scriptorium for a new one"}, status_code=410)
+            try:
+                name, kind, text = exchange.collection_file(
+                    conn, row["member"], row["payload"]["collection"], row["payload"]["format"])
+            except (member_collections.NotFound, member_collections.Invalid) as exc:
+                conn.rollback()
+                return JSONResponse({"error": str(exc)}, status_code=404)
+            conn.commit()
+        return Response(text, media_type=kind, headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff"})
 
     @app.post("/v1/files")
     async def pdf_upload(request: Request,
@@ -448,7 +683,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
                      ) -> Any:
         """Receive a member's PDF (the request body, application/pdf). Replies at once;
         the PDF is processed in the background (upload progress)."""
-        # Nothing is read before the key is known and the declared size is
+        # Nothing is read before the member is known and the declared size is
         # within the limit; a body without a declared size is read only up
         # to the limit.
         inputs: dict = {"identifier": identifier, "item": item}
@@ -457,7 +692,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         too_big = declared.isdigit() and int(declared) > upload_bytes
         accepted = switched_on("files.pdf_upload")
         body = b""
-        if accepted and not too_big and await run_in_threadpool(known_key, request):
+        if accepted and not too_big and await run_in_threadpool(known_member, request):
             chunks, size = [], 0
             async for chunk in request.stream():
                 size += len(chunk)
@@ -474,13 +709,16 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
             if too_big:
                 raise auth.Refused(413, f"the PDF is larger than {upload_bytes // 1048576} MB,"
                                         " the largest a member may donate")
+            if uploads_left(conn, member["id"]) <= 0:
+                raise auth.Refused(429, f"a member may upload at most {limit('uploads_per_day')}"
+                                        " PDFs a day; try again tomorrow")
             try:
                 return files.receive(conn, body, member["id"], data / "holding", identifier, item)
             except ValueError as exc:
                 raise auth.Refused(400, str(exc)) from exc
         return await run_in_threadpool(serve, request, "files/pdf_upload", inputs, run)
 
-    def known_key(request: Request) -> bool:
+    def known_member(request: Request) -> bool:
         with connect() as conn:
             try:
                 auth.identify(conn, request, login)
@@ -660,4 +898,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
                                       " administrator can find the cause in the usage log"},
                             status_code=500)
 
+    # Last, so that every address above is tried first: the MCP endpoint,
+    # behind the gate that lets only logged-in requests through to it.
+    app.mount("/", endpoint.Gate(mcp_app, login, public_address))
     return app

@@ -7,6 +7,8 @@ from datetime import datetime, timedelta
 
 import psycopg
 import pytest
+
+import logins
 from typer.testing import CliRunner
 
 from scriptorium_server import admin, backup, db as database, members, settings
@@ -24,7 +26,7 @@ def filled(db, tmp_path):
     """A database with an item, a passage with a vector, a member, a held PDF
     and a usage-log row; a data folder with that PDF and a parsed text."""
     key, _ = admit(db, RECORD, "venue")
-    members.add(db, "ada")
+    logins.member(db, "ada")
     vector = "[" + ",".join(["0.5"] * 256) + "]"
     db.execute("INSERT INTO passages (item, idx, part, text, embedding) VALUES (%s, 0, 'body', %s, %s)",
                (key, "the quick model of the network", vector))
@@ -83,8 +85,7 @@ def test_backup_then_restore_gives_the_same_counts(db, filled, second_schema, tm
     # The computed column is there again, and numbering goes on after the restored rows.
     assert second_schema.execute("SELECT tsv @@ to_tsquery('simple', 'echo') AS hit FROM items"
                                  ).fetchone()["hit"]
-    assert members.add(second_schema, "grace") and second_schema.execute(
-        "SELECT id FROM members WHERE name = 'grace'").fetchone()["id"] == 2
+    assert logins.member(second_schema, "grace") == 2  # the restored numbering goes on
 
 
 def test_second_backup_copies_only_new_files(db, filled, tmp_path):

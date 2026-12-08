@@ -32,7 +32,7 @@ from pathlib import Path
 import psycopg
 import requests
 
-from scriptorium_server import items, jobs
+from scriptorium_server import items, jobs, members
 from scriptorium_server.embedding import DIM, MODEL
 from scriptorium_server.identity import own_identifiers
 
@@ -173,9 +173,8 @@ def seed(conn: psycopg.Connection, index_path: Path, member_name: str,
     {"source", "created", "present", "collisions": [...], "from_records",
     "from_index", "fulltexts", "passages", "awaited_restored"}. With runs_dir, the import keeps
     a run folder with its report."""
-    member = conn.execute("SELECT id FROM members WHERE name = %s AND revoked_at IS NULL",
-                          (member_name,)).fetchone()
-    if member is None:
+    member = members.find(conn, member_name)
+    if member is None or member["revoked_at"]:
         raise ValueError(f"no active member named {member_name!r}")
     run_dir = jobs.new_run(runs_dir, "seed") if runs_dir else None
     source = sqlite3.connect(f"file:{Path(index_path)}?mode=ro", uri=True)

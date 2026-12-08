@@ -127,3 +127,11 @@ def test_the_grobid_address_can_come_from_the_environment(path, monkeypatch):
     monkeypatch.setenv("SCRIPTORIUM_GROBID_ADDRESS", "grobid:8070")
     with pytest.raises(settings.SettingsError, match="grobid.address"):
         settings.load(path)
+
+
+def test_a_file_that_still_names_a_setting_of_an_earlier_version_is_read(tmp_path):
+    path = tmp_path / "s.toml"
+    path.write_text('[login]\nkeys = "on"\nissuer = "https://auth.example.org/realms/lab"\n')
+    assert settings.load(path)["login.issuer"] == "https://auth.example.org/realms/lab"
+    with pytest.raises(settings.SettingsError, match="unknown setting"):
+        settings.check_value("login.keys", "on")  # it can no longer be set

@@ -258,6 +258,33 @@
     "title": "AdminVenuesBody",
     "type": "object"
    },
+   "BibImportBody": {
+    "additionalProperties": false,
+    "properties": {
+     "collection": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "An active collection of the member, by number or name, to add the items to; a new name makes a new collection.",
+      "title": "Collection"
+     },
+     "text": {
+      "description": "The text of a .bib file.",
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "BibImportBody",
+    "type": "object"
+   },
    "BibtexBody": {
     "additionalProperties": false,
     "properties": {
@@ -506,6 +533,27 @@
      }
     },
     "title": "CollectionsListBody",
+    "type": "object"
+   },
+   "ExportLinkBody": {
+    "additionalProperties": false,
+    "properties": {
+     "collection": {
+      "description": "One of the member's collections, by number or name.",
+      "title": "Collection",
+      "type": "string"
+     },
+     "format": {
+      "default": "biblatex",
+      "description": "biblatex, bibtex or csv.",
+      "title": "Format",
+      "type": "string"
+     }
+    },
+    "required": [
+     "collection"
+    ],
+    "title": "ExportLinkBody",
     "type": "object"
    },
    "FacetsBody": {
@@ -845,6 +893,21 @@
     "title": "LookupBody",
     "type": "object"
    },
+   "NoticeBody": {
+    "additionalProperties": false,
+    "properties": {
+     "notice": {
+      "description": "The id of the notice text the member accepted.",
+      "title": "Notice",
+      "type": "string"
+     }
+    },
+    "required": [
+     "notice"
+    ],
+    "title": "NoticeBody",
+    "type": "object"
+   },
    "SearchItemsBody": {
     "additionalProperties": false,
     "properties": {
@@ -941,6 +1004,21 @@
      "query"
     ],
     "title": "SearchPassagesBody",
+    "type": "object"
+   },
+   "UploadLinkBody": {
+    "additionalProperties": false,
+    "properties": {
+     "files": {
+      "default": 20,
+      "description": "How many PDFs the address accepts.",
+      "maximum": 500.0,
+      "minimum": 1.0,
+      "title": "Files",
+      "type": "integer"
+     }
+    },
+    "title": "UploadLinkBody",
     "type": "object"
    },
    "ValidationError": {
@@ -1238,6 +1316,45 @@
     "summary": "Bibtex"
    }
   },
+  "/v1/bibtex/import": {
+   "post": {
+    "description": "Look up the entries of a member's .bib file by their DOI or arXiv\nID, adding from the registry what is not held, and, when a\ncollection is named, file what was found under it.",
+    "operationId": "bibtex_import_v1_bibtex_import_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BibImportBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bibtex Import V1 Bibtex Import Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bibtex Import"
+   }
+  },
   "/v1/collections/add": {
    "post": {
     "operationId": "collection_add_v1_collections_add_post",
@@ -1484,6 +1601,45 @@
      }
     },
     "summary": "Contents"
+   }
+  },
+  "/v1/export/link": {
+   "post": {
+    "description": "A link to one of the member's collections as a file (.bib, or a\ntable with each item's rank), for a quarter of an hour.",
+    "operationId": "export_link_v1_export_link_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExportLinkBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Export Link V1 Export Link Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Export Link"
    }
   },
   "/v1/facets": {
@@ -1746,25 +1902,6 @@
     "summary": "Item"
    }
   },
-  "/v1/login": {
-   "get": {
-    "description": "Where members log in: the provider's address and the client id\n(both empty when the server uses API keys only). Served without a\nkey, since a client needs it before the member can log in.",
-    "operationId": "login_details_v1_login_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Login Details V1 Login Get"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Login Details"
-   }
-  },
   "/v1/lookup": {
    "post": {
     "operationId": "lookup_v1_lookup_post",
@@ -1801,6 +1938,102 @@
      }
     },
     "summary": "Lookup"
+   }
+  },
+  "/v1/me": {
+   "get": {
+    "description": "Who the server takes the caller for: the member's identifier,\nwhether they are an admin, and whether they have accepted the notice.",
+    "operationId": "me_v1_me_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Me V1 Me Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Me"
+   }
+  },
+  "/v1/notice": {
+   "get": {
+    "description": "The notice, and whether this member has accepted the current text.",
+    "operationId": "notice_state_v1_notice_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Notice State V1 Notice Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Notice State"
+   }
+  },
+  "/v1/notice/accept": {
+   "post": {
+    "description": "Record that the member accepted the notice in their agent app's\ndialog. The id says which text they saw: an older one is refused.",
+    "operationId": "notice_accept_v1_notice_accept_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NoticeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Notice Accept V1 Notice Accept Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Notice Accept"
+   }
+  },
+  "/v1/notice/link": {
+   "post": {
+    "description": "A personal link to the page on which the member accepts the notice,\nfor an agent app that cannot show a dialog. It works once, for a\nquarter of an hour.",
+    "operationId": "notice_link_v1_notice_link_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Notice Link V1 Notice Link Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Notice Link"
    }
   },
   "/v1/pdf_uploads": {
@@ -1930,6 +2163,45 @@
      }
     },
     "summary": "Search Passages"
+   }
+  },
+  "/v1/upload/link": {
+   "post": {
+    "description": "An address the member's agent sends PDFs to, one request per file:\nit acts for this member, takes the number of files asked for, and\nlasts half an hour.",
+    "operationId": "upload_link_v1_upload_link_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UploadLinkBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Upload Link V1 Upload Link Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Upload Link"
    }
   }
  }

@@ -7,6 +7,8 @@ import struct
 
 import pytest
 
+import logins
+
 from scriptorium_server import jobs, members
 from scriptorium_server.embedding import DIM, MODEL
 from scriptorium_server.seed import export_records, seed
@@ -80,7 +82,7 @@ def records(tmp_path):
 
 @pytest.fixture
 def member(db):
-    members.add(db, "ada")
+    logins.member(db, "ada")
     return "ada"
 
 

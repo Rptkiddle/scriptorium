@@ -3,6 +3,7 @@
 import pytest
 from typer.testing import CliRunner
 
+import logins
 import scriptorium_server
 from scriptorium_server import admin, db as database, jobs, members
 
@@ -31,26 +32,23 @@ def test_migrate_reports_an_up_to_date_schema(run):
     assert "up to date" in run("migrate").output
 
 
-def test_member_key_is_shown_once_and_not_stored(run, db):
-    result = run("members", "add", "ada")
-    key = result.output.strip().splitlines()[-1]
-    assert result.exit_code == 0 and key.startswith("scr_") and len(key) > 40
-    stored = str(db.execute("SELECT * FROM members").fetchall())
-    assert key not in stored and members.hash_key(key) in stored
-    assert members.authenticate(db, key)["name"] == "ada"
+def test_members_are_made_by_logging_in_and_listed_by_their_identifier(run, db):
+    assert run("members", "add", "ada").exit_code == 2  # no such command: nobody is added by hand
+    assert "No members" in run("members", "list").output
+    logins.member(db, "ada")
+    db.commit()
     listing = run("members", "list").output
-    assert "ada" in listing and "active" in listing and key not in listing
-    again = run("members", "add", "ada")
-    assert again.exit_code == 1 and "already a member named 'ada'" in again.output
+    assert "ada" in listing and "active" in listing and "no login" not in listing
+    assert "key_hash" not in str(db.execute("SELECT * FROM members").fetchall())  # no keys kept
 
 
-def test_revoked_key_is_refused(run, db):
-    key = run("members", "add", "ada").output.strip().splitlines()[-1]
-    other = run("members", "add", "grace").output.strip().splitlines()[-1]
+def test_a_revoked_member_stays_listed_and_is_revoked_once(run, db):
+    logins.member(db, "ada"), logins.member(db, "grace")
+    db.commit()
     assert run("members", "revoke", "ada").exit_code == 0
-    assert members.authenticate(db, key) is None
-    assert members.authenticate(db, other)["name"] == "grace"
-    assert members.authenticate(db, "scr_unknown") is None and members.authenticate(db, "") is None
+    db.rollback()
+    states = {m["name"]: bool(m["revoked_at"]) for m in members.listing(db)}
+    assert states == {"ada": True, "grace": False}
     assert "revoked" in run("members", "list").output
     assert run("members", "revoke", "ada").exit_code == 1  # nothing left to revoke
 
@@ -167,7 +165,8 @@ def test_a_rejected_donation_is_not_retried(run, db):
 
 
 def test_only_the_host_command_makes_and_unmakes_an_admin(run, db):
-    run("members", "add", "ada")
+    logins.member(db, "ada")
+    db.commit()
     assert members.listing(db)[0]["admin"] is False
     result = run("members", "admin", "ada")
     assert result.exit_code == 0 and "is an admin" in result.output
