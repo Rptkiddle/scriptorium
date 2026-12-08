@@ -139,3 +139,18 @@ def test_load_files_writes_counts_and_reports_a_missing_file(db, venue, tmp_path
     rows = [json.loads(line) for line in (tmp_path / "counts.jsonl").read_text().splitlines()]
     assert rows[0]["new"] == 1 and rows[1]["no file"] == 1
     assert json.loads((tmp_path / "totals.json").read_text())["fetched"] == 2
+
+
+def test_a_proceedings_venue_loads_as_conference_papers(db, tmp_path):
+    venue = db.execute("INSERT INTO venues (name, adapter, source_id, publisher, category,"
+                       " subscribed) VALUES ('Conference on Tests (CoT)', 'openalex', 'S9',"
+                       " 'ACM', 'Proceedings', true) RETURNING *").fetchone()
+    db.commit()
+    works = [work(n, type="conference-paper") for n in range(4)]
+    result = load.Loader(db, batch=3).load_venue(venue, save(tmp_path, "S9", works))
+    assert result["new"] == 4
+    rows = db.execute("SELECT type, category, venue_id, data FROM items").fetchall()
+    assert {(r["type"], r["category"], r["venue_id"]) for r in rows} == {
+        ("conferencePaper", "Proceedings", venue["id"])}
+    assert all(r["data"].get("proceedingsTitle") == "Conference on Tests (CoT)"
+               and "publicationTitle" not in r["data"] for r in rows)

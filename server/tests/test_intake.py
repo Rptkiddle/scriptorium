@@ -121,6 +121,18 @@ def test_venues_import_and_backfill_queue_jobs(run, db, tmp_path):
     assert run("backfill", "--source-id", "S3").exit_code == 0
 
 
+def test_a_venue_list_can_say_which_venues_are_proceedings(run, db, tmp_path):
+    listing = tmp_path / "list.csv"
+    listing.write_text(
+        "openalex_id,journal,issns,publisher,coded_class,category\n"
+        "S1,Conference on Tests (CoT),,ACM,,Proceedings\n"
+        "S2,Journal of Tests,1234-5678,ACM,PEOPLE,\n")
+    result = run("venues", "import", str(listing))
+    assert result.exit_code == 0 and "Subscribed to 2 venues" in result.output
+    kinds = {r["source_id"]: r["category"] for r in db.execute("SELECT * FROM venues").fetchall()}
+    assert kinds == {"S1": "Proceedings", "S2": "Journals"}  # no category given: a journal
+
+
 def test_backfill_of_a_social_science_only_venue_admits_by_domain(db, venue, tmp_path, monkeypatch):
     social = {**WORK, "primary_topic": {"domain": {"display_name": "Social Sciences"}}}
     medical = {**NO_DOI, "primary_topic": {"domain": {"display_name": "Health Sciences"}}}
@@ -213,3 +225,18 @@ def test_load_command_loads_fetched_files(run, db, venue, tmp_path):
     assert "1 new" in result.output and "1 not admitted" in result.output
     assert db.execute("SELECT count(*) AS n FROM items").fetchone()["n"] == 1
     assert run("load", str(tmp_path)).exit_code == 1  # no venues named
+
+
+def test_a_proceedings_venue_gives_conference_papers_filed_under_proceedings(db, tmp_path, monkeypatch):
+    from scriptorium_server import retrieval
+    venue = db.execute("INSERT INTO venues (name, adapter, source_id, publisher, category,"
+                       " subscribed) VALUES ('Conference on Tests (CoT)', 'openalex', 'S9',"
+                       " 'ACM', 'Proceedings', true) RETURNING *").fetchone()
+    db.commit()
+    serve(monkeypatch, [{**WORK, "type": "conference-paper"}])
+    assert intake.backfill(db, venue, tmp_path)["new"] == 1
+    row = db.execute("SELECT * FROM items WHERE doi = '10.1234/a'").fetchone()
+    assert (row["type"], row["category"], row["venue_id"]) == ("conferencePaper", "Proceedings", venue["id"])
+    entry = retrieval.bibtex(db, [row["key"]], "bibtex")
+    text = entry if isinstance(entry, str) else json.dumps(entry)
+    assert "@inproceedings" in text and "booktitle" in text and "Conference on Tests (CoT)" in text

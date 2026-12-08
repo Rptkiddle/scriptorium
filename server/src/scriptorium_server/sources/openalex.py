@@ -30,6 +30,7 @@ from scriptorium_server.sources.abstracts import clean_abstract, openalex_abstra
 from scriptorium_server.sources.apis import OPENALEX, request_json
 
 KEPT_TYPES = ("article", "review", "conference-paper", "software-paper")
+PROCEEDINGS = "Proceedings"  # the venue category whose items are conference papers
 PER_PAGE = 200     # the most works OpenAlex returns in one reply
 MAX_SOURCES = 100  # the most sources OpenAlex lets one request name
 FIELDS = ("id,doi,title,publication_date,publication_year,type,language,is_retracted,"
@@ -64,8 +65,12 @@ def _pages(biblio: dict) -> str:
     return first or ""
 
 
-def to_record(work: dict) -> dict:
-    """A work as a journal-article record."""
+def to_record(work: dict, venue: dict | None = None) -> dict:
+    """A work as an item record, placed under `venue` when one is given:
+    a conference paper (venue in proceedingsTitle) where the venue's
+    category is Proceedings, a journal article otherwise. The venue's own
+    name is used, so every item of a venue carries the same name."""
+    proceedings = bool(venue) and venue.get("category") == PROCEEDINGS
     source = ((work.get("primary_location") or {}).get("source") or {})
     doi = norm_doi(work.get("doi") or "")
     # The name as printed on the paper first: it agrees with the publisher's
@@ -74,17 +79,19 @@ def to_record(work: dict) -> dict:
                            or (a.get("author") or {}).get("display_name") or "")
                 for a in work.get("authorships") or []]
     record = {
-        "itemType": "journalArticle",
+        "itemType": "conferencePaper" if proceedings else "journalArticle",
         "title": " ".join((work.get("title") or "").split()),
         "creators": [c for c in creators if c.get("lastName") or c.get("name")],
         "abstractNote": clean_abstract(openalex_abstract(work.get("abstract_inverted_index"))),
         "date": work.get("publication_date") or str(work.get("publication_year") or ""),
         "DOI": doi,
-        "publicationTitle": source.get("display_name") or "",
+        ("proceedingsTitle" if proceedings else "publicationTitle"):
+            (venue or {}).get("name") or source.get("display_name") or "",
         "volume": (work.get("biblio") or {}).get("volume") or "",
-        "issue": (work.get("biblio") or {}).get("issue") or "",
+        # a conference paper has no issue and no ISSN field
+        "issue": "" if proceedings else (work.get("biblio") or {}).get("issue") or "",
         "pages": _pages(work.get("biblio")),
-        "ISSN": ", ".join((source.get("issn") or [])[:2]),
+        "ISSN": "" if proceedings else ", ".join((source.get("issn") or [])[:2]),
         "url": f"https://doi.org/{doi}" if doi else "",
         "extra": f"OpenAlex: {work.get('id', '').rsplit('/', 1)[-1]}",
     }

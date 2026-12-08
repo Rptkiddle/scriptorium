@@ -66,8 +66,7 @@ def admit_work(conn: psycopg.Connection, work: dict, venue: dict) -> str:
     work_id = (work.get("id") or "").rsplit("/", 1)[-1]
     if work_id and _held_openalex(conn, work_id):
         return "harvested before"
-    record = openalex.to_record(work)
-    record["publicationTitle"] = venue["name"]
+    record = openalex.to_record(work, venue)
     return admit_record(conn, record, work_id, venue)
 
 

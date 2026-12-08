@@ -137,8 +137,7 @@ class Loader:
         self.seen.add(work_id)
         if work_id in self.loaded:
             return "harvested before"
-        record = openalex.to_record(work)
-        record["publicationTitle"] = venue["name"]
+        record = openalex.to_record(work, venue)
         title = normalise_title(record.get("title", ""))
         if not title:
             return "no title"

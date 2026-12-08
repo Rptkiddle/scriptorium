@@ -481,13 +481,16 @@ def venues_remove(name: str) -> None:
 
 @venues_app.command("import")
 def venues_import(
-    path: Annotated[Path, typer.Argument(help="A journal list: CSV with the columns openalex_id,"
-                                              " journal, issns, publisher and coded_class.")],
+    path: Annotated[Path, typer.Argument(help="A venue list: CSV with the columns openalex_id,"
+                                              " journal (the venue's name), issns, publisher,"
+                                              " coded_class and, optionally, category.")],
 ) -> None:
-    """Subscribe to every journal in a list, harvested through OpenAlex.
-    Journals of class MIXED are too broad to take whole: only their papers
-    in OpenAlex's Social Sciences domain are admitted. A journal whose
-    name another journal holds already is named with its publisher added."""
+    """Subscribe to every venue in a list, harvested through OpenAlex.
+    The column category says what a venue is: Journals (the default) or
+    Proceedings, whose papers become conference papers. Journals of class
+    MIXED are too broad to take whole: only their papers in OpenAlex's
+    Social Sciences domain are admitted. A venue whose name another venue
+    holds already is named with its publisher added."""
     import csv
 
     rows = list(csv.DictReader(path.open(encoding="utf-8")))
@@ -502,17 +505,18 @@ def venues_import(
                 name, renamed = f"{name} ({row.get('publisher') or source_id})", renamed + 1
             conn.execute(
                 "INSERT INTO venues (name, issns, adapter, source_id, publisher, category,"
-                " subscribed, needs_filter) VALUES (%s, %s, 'openalex', %s, %s, 'Journals',"
+                " subscribed, needs_filter) VALUES (%s, %s, 'openalex', %s, %s, %s,"
                 " true, %s) ON CONFLICT (lower(name)) DO UPDATE SET issns = EXCLUDED.issns,"
                 " adapter = 'openalex', source_id = EXCLUDED.source_id,"
                 " publisher = coalesce(venues.publisher, EXCLUDED.publisher),"
                 " category = coalesce(venues.category, EXCLUDED.category),"
                 " subscribed = true, needs_filter = EXCLUDED.needs_filter",
                 (name, issns, source_id, row.get("publisher") or None,
+                 (row.get("category") or "").strip() or "Journals",
                  (row.get("coded_class") or "").strip().upper() == "MIXED"))
             added += 1
-    typer.echo(f"Subscribed to {added} journals ({renamed} named with their publisher added,"
-               f" as another journal has the same name).")
+    typer.echo(f"Subscribed to {added} venues ({renamed} named with their publisher added,"
+               f" as another venue has the same name).")
 
 
 @app.command()

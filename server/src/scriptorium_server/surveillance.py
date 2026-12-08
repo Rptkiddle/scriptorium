@@ -195,8 +195,7 @@ def _settle(conn: psycopg.Connection, works: list[dict], by_source: dict[str, di
         if reason is None and dry_run:
             reason = "would be admitted"
         elif reason is None:
-            record = openalex.to_record(work)
-            record["publicationTitle"] = venue["name"]
+            record = openalex.to_record(work, venue)
             try:
                 reason = intake.admit_record(conn, record, work_id, venue)
             except ValueError:  # a record without a title cannot be an item

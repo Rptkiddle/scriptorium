@@ -92,3 +92,18 @@ def test_works_pages_until_cursor_runs_out(monkeypatch):
     assert sent[0]["cursor"] == "*" and sent[1]["cursor"] == "c2"
     assert sent[0]["filter"] == "primary_location.source.id:S1,from_publication_date:2020-01-01"
     assert sent[0]["api_key"] == "k"
+
+
+def test_a_work_of_a_proceedings_venue_is_a_conference_paper():
+    venue = {"name": "Conference on Tests (CoT)", "category": "Proceedings"}
+    r = openalex.to_record({**WORK, "type": "conference-paper"}, venue)
+    assert r["itemType"] == "conferencePaper"
+    assert r["proceedingsTitle"] == "Conference on Tests (CoT)"  # the venue's name, not OpenAlex's
+    assert "publicationTitle" not in r and "issue" not in r and "ISSN" not in r
+    assert (r["volume"], r["pages"], r["DOI"]) == ("72", "101-120", "10.1093/joc/jqab001")
+
+
+def test_a_work_of_a_journal_stays_an_article_under_the_venues_name():
+    r = openalex.to_record({**WORK, "type": "conference-paper"}, {"name": "J Comm", "category": "Journals"})
+    assert r["itemType"] == "journalArticle" and r["publicationTitle"] == "J Comm"
+    assert r["issue"] == "2" and "proceedingsTitle" not in r
