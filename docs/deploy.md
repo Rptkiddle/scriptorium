@@ -40,7 +40,7 @@ scriptorium.example.org {
 }
 ```
 
-Nothing is served without a member's API key: `curl -H "Authorization: Bearer <key>" http://127.0.0.1:8765/v1/health` shows whether the service answers and how large the collection is. The server's address in a browser shows a page about Scriptorium, where members sign in with their lab account to see and search the collection (see [Signing in to the web page](#signing-in-to-the-web-page)).
+Nothing is served without a member's login (see [Members and the login](#members-and-the-login)): `curl -i -X POST http://127.0.0.1:8765/mcp` answers 401 with a pointer to the login provider once the service runs. The server's address in a browser shows a page about Scriptorium, where members sign in with their lab account to see and search the collection (see [Signing in to the web page](#signing-in-to-the-web-page)).
 
 On a btrfs disk, switch copy-on-write off for the database's folder while it is still empty: `sudo chattr +C /srv/scriptorium/postgres`.
 
@@ -66,17 +66,36 @@ A container that loses the GPU while it runs goes on embedding on the CPU until 
 10 * * * * /path/to/scriptorium/scripts/gpu-check.sh >> /srv/scriptorium/data/logs/gpu-check.log 2>&1
 ```
 
-## Members
+## Members and the login
+
+Members log in through an OpenID Connect provider that your institution runs (Keycloak, for example). The server keeps no passwords and no secret for this login: a member's agent app logs them in at the provider and sends the provider's access token with each request, and the server checks it. Everyone the provider lets log in is a member, made at their first request and known only by the provider's identifier for the person; no name or email address is read or stored. Without a provider the server serves no one.
+
+At the provider, create one public client for the members' agent apps:
+
+| Setting | Value |
+|---|---|
+| Client authentication | Off (a public client), with PKCE required, method S256 |
+| Flows | The standard flow (authorization code) only |
+| Valid redirect URIs | One per agent app, exact: for Claude Code `http://localhost:<port>/callback` and `http://127.0.0.1:<port>/callback` on a port of your choice; for an app that logs in from its provider's servers, the callback address that app documents |
+| Audience | A mapper that adds an audience of your choice (e.g. `scriptorium-api`) to the access token, so that a token issued for another application is not accepted here |
+| Scopes | `offline_access` as an optional scope; no name or email scopes are needed |
+
+Then tell the server, on the host:
 
 ```sh
-docker compose run --rm cli members add <name>
+docker compose run --rm cli settings set login.issuer https://<provider>/realms/<realm>
+docker compose run --rm cli settings set login.client_id <client ID>       # several: separated by spaces
+docker compose run --rm cli settings set login.audience <audience>
+docker compose run --rm cli settings set web.address https://scriptorium.example.org
 ```
 
-prints the member's API key once. The member installs the client (`docs/client.md`), runs `scriptorium-client setup` and enters the server's address and that key.
+`web.address` is the address members reach the server at; the links the server hands out (for accepting the notice, sending PDFs, fetching a collection as a file) start with it. Members connect their agent app to `<web.address>/mcp` (`docs/connect.md`).
+
+A member is revoked with `members revoke <identifier>`: their login is refused from then on, although the provider still lets them log in.
 
 ## Signing in to the web page
 
-The web page signs members in through the same login provider as the client (`login.issuer`, e.g. Keycloak). Everyone the provider lets in may sign in, and becomes a member at the first sign-in; a person who signs in to the page and logs in with the client is one member, found by the provider's identifier for them. As for the client's login, the members table keeps no name: the page shows the person's name from the sign-in, kept with the session until it ends, and `members list` shows the provider's identifier. `members revoke <identifier>` refuses that member's sign-in, login and key. The page has its own client at the provider, a confidential one beside the client's public `scriptorium-client`: the browser only ever holds a session cookie, never a token.
+The web page signs members in through the same login provider as their agent apps (`login.issuer`, e.g. Keycloak). Everyone the provider lets in may sign in, and becomes a member at the first sign-in; a person who signs in to the page and logs in with the client is one member, found by the provider's identifier for them. As for the client's login, the members table keeps no name: the page shows the person's name from the sign-in, kept with the session until it ends, and `members list` shows the provider's identifier. `members revoke <identifier>` refuses that member's sign-in, login and key. The page has its own client at the provider, a confidential one beside the client's public `scriptorium-client`: the browser only ever holds a session cookie, never a token.
 
 In the realm, create a client (Clients → Create client):
 
@@ -110,28 +129,27 @@ An admin runs the server from their own agent, without a terminal on the host. M
 docker compose run --rm cli members admin <name>      # --remove takes the mark away
 ```
 
-Their client then shows six more tools, from the session after their next request on (they restart their agent, or reconnect the client, once):
+Their agent app then lists six more tools, from its next connection on:
 
 | Tool | What it does |
 |---|---|
 | `admin_overview` | The state of the server on one page: collection, PDF uploads, the schedule and the last runs, members and requests, disk space, changed settings |
 | `admin_settings` | Show every setting with its value, default and explanation; change one |
-| `admin_members` | Members with their activity; add a member, revoke one |
+| `admin_members` | Members with their activity; revoke one |
 | `admin_venues` | The subscribed venues with the items held from each; subscribe, unsubscribe |
 | `admin_runs` | Harvests and backups: the next scheduled moment, the latest runs; start one now |
 | `admin_jobs` | The worker's jobs and their failures; run a failed one again |
 
 A request that would change something answers with a preview first and makes the change only when it is sent again with a confirmation, which the agent sends after the admin's yes. Every change is recorded with its value before and after (table `admin_log`); the overview shows the latest. The server refuses these requests to any member who is not an admin.
 
-The menu holds what an admin does while the server runs. Four things stay with the admin command on the host: installing and repairing (`migrate`, `seed`, `load`, `restore`); the keys for outside sources, which would otherwise pass through an agent's conversation; the settings that say where the installation's parts are (`database.address`, `data.folder`, `backup.folder`, `grobid.address`); and the admin mark itself, so that a stolen admin key cannot make more admins. A new member's key appears once in the admin's conversation and is stored nowhere.
+The menu holds what an admin does while the server runs. These stay with the admin command on the host: installing and repairing (`migrate`, `seed`, `load`, `restore`); the keys for outside sources, which would otherwise pass through an agent's conversation; the settings that say where the installation's parts are (`database.address`, `data.folder`, `backup.folder`, `grobid.address`, `web.address`), who is let in (`login.issuer`, `login.client_id`, `login.audience`) and how long backups are kept (`backup.days_kept`); and the admin mark itself. A login that falls into the wrong hands can therefore not make more admins, point the server at another login provider, or shorten the backups.
 
 ## Administer
 
 Every admin command runs in a container of its own:
 
 ```sh
-docker compose run --rm cli members add <name>     # prints the member's API key once
-docker compose run --rm cli members list
+docker compose run --rm cli members list           # members, by the login's identifier
 docker compose run --rm cli members admin <name>   # let a member use the admin menu
 docker compose run --rm cli venues add "<name>" --adapter crossref --issn 1234-5678
 docker compose run --rm cli venues import /srv/scriptorium/<list>.csv   # a journal list, harvested through OpenAlex

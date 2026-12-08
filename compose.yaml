@@ -34,7 +34,7 @@ services:
       timeout: 5s
       retries: 20
 
-  # The web service members' clients talk to. It listens on this machine
+  # The web service members' agent apps talk to. It listens on this machine
   # only; the host's web server passes requests on to it. Queries are
   # embedded on the GPU when the container has one (compose.gpu.yaml), else
   # on the CPU; SCRIPTORIUM_DEVICE in .env (cpu, cuda) fixes the choice.
