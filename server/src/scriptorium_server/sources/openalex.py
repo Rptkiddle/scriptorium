@@ -16,6 +16,11 @@ Harvest rules (a work failing one is not admitted; the reason is counted):
   domain      for a venue too broad to take whole (a multidisciplinary
               journal), only papers whose primary topic OpenAlex places in
               its Social Sciences domain
+  subject     for a venue that names its subjects (a preprint server), only
+              papers whose primary topic lies in one of the OpenAlex fields
+              or subfields named
+A venue of category Preprints also admits the type "preprint"; its items
+are preprints, whatever type OpenAlex gives the work.
 A possible book review that OpenAlex types as an article is flagged
 (book_review_signs), not dropped, until the signs are tested.
 """
@@ -31,6 +36,8 @@ from scriptorium_server.sources.apis import OPENALEX, request_json
 
 KEPT_TYPES = ("article", "review", "conference-paper", "software-paper")
 PROCEEDINGS = "Proceedings"  # the venue category whose items are conference papers
+PREPRINTS = "Preprints"      # the venue category whose items are preprints
+_ARXIV_DOI = "10.48550/arxiv."
 PER_PAGE = 200     # the most works OpenAlex returns in one reply
 MAX_SOURCES = 100  # the most sources OpenAlex lets one request name
 FIELDS = ("id,doi,title,publication_date,publication_year,type,language,is_retracted,"
@@ -47,7 +54,12 @@ _BOOK_TITLE = re.compile(
 def split_name(name: str) -> dict:
     """A display name as a Zotero creator: the last word (with any particles
     before it) as the family name, the rest as given names; a one-word name
-    as a single field."""
+    as a single field. A name written "Family, Given" (arXiv's form) is
+    split at its comma."""
+    family, comma, given = (name or "").partition(",")
+    if comma and family.strip() and given.strip() and "," not in given:
+        return {"creatorType": "author", "firstName": " ".join(given.split()),
+                "lastName": " ".join(family.split())}
     words = (name or "").split()
     if len(words) < 2:
         return {"creatorType": "author", "name": " ".join(words)}
@@ -68,8 +80,11 @@ def _pages(biblio: dict) -> str:
 def to_record(work: dict, venue: dict | None = None) -> dict:
     """A work as an item record, placed under `venue` when one is given:
     a conference paper (venue in proceedingsTitle) where the venue's
-    category is Proceedings, a journal article otherwise. The venue's own
-    name is used, so every item of a venue carries the same name."""
+    category is Proceedings, a preprint (venue in repository) where it is
+    Preprints, a journal article otherwise. The venue's own name is used,
+    so every item of a venue carries the same name."""
+    if venue and venue.get("category") == PREPRINTS:
+        return _preprint_record(work, venue)
     proceedings = bool(venue) and venue.get("category") == PROCEEDINGS
     source = ((work.get("primary_location") or {}).get("source") or {})
     doi = norm_doi(work.get("doi") or "")
@@ -98,24 +113,66 @@ def to_record(work: dict, venue: dict | None = None) -> dict:
     return {k: v for k, v in record.items() if v not in ("", [], None) or k == "creators"}
 
 
+def _preprint_record(work: dict, venue: dict) -> dict:
+    """A work of a preprint server as a preprint record: the server in
+    repository, an arXiv number in archiveID, and the server's page as the
+    link when the work has no DOI."""
+    location = work.get("primary_location") or {}
+    doi = norm_doi(work.get("doi") or "")
+    creators = [split_name(a.get("raw_author_name")
+                           or (a.get("author") or {}).get("display_name") or "")
+                for a in work.get("authorships") or []]
+    record = {
+        "itemType": "preprint",
+        "title": " ".join((work.get("title") or "").split()),
+        "creators": [c for c in creators if c.get("lastName") or c.get("name")],
+        "abstractNote": clean_abstract(openalex_abstract(work.get("abstract_inverted_index"))),
+        "date": work.get("publication_date") or str(work.get("publication_year") or ""),
+        "DOI": doi,
+        "repository": venue.get("name") or (location.get("source") or {}).get("display_name") or "",
+        "archiveID": f"arXiv:{doi[len(_ARXIV_DOI):]}" if doi.lower().startswith(_ARXIV_DOI) else "",
+        "url": f"https://doi.org/{doi}" if doi else location.get("landing_page_url") or "",
+        "extra": f"OpenAlex: {work.get('id', '').rsplit('/', 1)[-1]}",
+    }
+    return {k: v for k, v in record.items() if v not in ("", [], None) or k == "creators"}
+
+
 def domain(work: dict) -> str:
     """The OpenAlex domain of a work's primary topic ("Social Sciences",
     "Health Sciences", "Life Sciences", "Physical Sciences"), or ""."""
     return (((work.get("primary_topic") or {}).get("domain") or {}).get("display_name")) or ""
 
 
-def rule(work: dict, social_only: bool = False) -> str | None:
+def subjects(work: dict) -> tuple[set[str], str]:
+    """The IDs of the field and the subfield of a work's primary topic
+    ({"17", "1702"}), and the field's name ("Computer Science", or "")."""
+    topic = work.get("primary_topic") or {}
+    field, subfield = topic.get("field") or {}, topic.get("subfield") or {}
+    ids = {str(part.get("id") or "").rsplit("/", 1)[-1] for part in (field, subfield)}
+    return ids - {""}, field.get("display_name") or ""
+
+
+def rule(work: dict, venue: dict | None = None) -> str | None:
     """Why a work is not admitted ("type: editorial", "retracted",
-    "language: de", "domain: Life Sciences"), or None when it passes every
-    rule. social_only is for a venue too broad to take whole."""
-    if work.get("type") not in KEPT_TYPES:
+    "language: de", "domain: Life Sciences", "subject: Mathematics"), or
+    None when it passes every rule. The venue's row says which rules apply
+    beyond the common ones: its category (Preprints admits preprints),
+    needs_filter (Social Sciences domain only) and subjects (only the
+    fields and subfields it names)."""
+    venue = venue or {}
+    kept = KEPT_TYPES + ("preprint",) if venue.get("category") == PREPRINTS else KEPT_TYPES
+    if work.get("type") not in kept:
         return f"type: {work.get('type')}"
     if work.get("is_retracted"):
         return "retracted"
     if (work.get("language") or "") != "en":
         return f"language: {work.get('language')}"
-    if social_only and domain(work) != SOCIAL:
+    if venue.get("needs_filter") and domain(work) != SOCIAL:
         return f"domain: {domain(work) or 'none'}"
+    if venue.get("subjects"):
+        ids, field = subjects(work)
+        if not ids & set(venue["subjects"]):
+            return f"subject: {field or 'none'}"
     return None
 
 

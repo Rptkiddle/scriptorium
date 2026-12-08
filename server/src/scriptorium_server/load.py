@@ -122,7 +122,7 @@ class Loader:
                     label = self.domains.get((work.get("id") or "").rsplit("/", 1)[-1])
                     if label:
                         work["primary_topic"] = {"domain": {"display_name": label}}
-                counts[openalex.rule(work, social_only) or self._admit(work, venue, counts)] += 1
+                counts[openalex.rule(work, venue) or self._admit(work, venue, counts)] += 1
         self.flush()
         counts.pop(None, None)
         return {"venue": venue["name"], "source_id": venue["source_id"],

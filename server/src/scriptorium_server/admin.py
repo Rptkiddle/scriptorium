@@ -465,6 +465,8 @@ def venues_list() -> None:
     for row in rows:
         marker = f"harvested to {_when(row['marker'])}" if row["marker"] else "not yet harvested"
         waiting = "\tsocial-science papers only" if row["needs_filter"] else ""
+        if row["subjects"]:
+            waiting += f"\tonly {len(row['subjects'])} named subjects"
         typer.echo(f"{row['name']}\t{row['adapter']}\t{', '.join(row['issns']) or '-'}"
                    f"\t{marker}{waiting}")
 
@@ -483,14 +485,18 @@ def venues_remove(name: str) -> None:
 def venues_import(
     path: Annotated[Path, typer.Argument(help="A venue list: CSV with the columns openalex_id,"
                                               " journal (the venue's name), issns, publisher,"
-                                              " coded_class and, optionally, category.")],
+                                              " coded_class and, optionally, category and"
+                                              " subjects.")],
 ) -> None:
     """Subscribe to every venue in a list, harvested through OpenAlex.
     The column category says what a venue is: Journals (the default) or
-    Proceedings, whose papers become conference papers. Journals of class
-    MIXED are too broad to take whole: only their papers in OpenAlex's
-    Social Sciences domain are admitted. A venue whose name another venue
-    holds already is named with its publisher added."""
+    Proceedings, whose papers become conference papers, or Preprints, whose
+    papers become preprints. Journals of class MIXED are too broad to take
+    whole: only their papers in OpenAlex's Social Sciences domain are
+    admitted. The column subjects cuts a venue to the OpenAlex fields and
+    subfields it names, by their IDs, separated by semicolons
+    ("33;1702"). A venue whose name another venue holds already is named
+    with its publisher added."""
     import csv
 
     rows = list(csv.DictReader(path.open(encoding="utf-8")))
@@ -499,21 +505,23 @@ def venues_import(
         for row in rows:
             source_id, name = row["openalex_id"].strip(), row["journal"].strip()
             issns = [i.strip() for i in (row.get("issns") or "").split(";") if i.strip()]
+            subjects = [s.strip() for s in (row.get("subjects") or "").split(";") if s.strip()]
             other = conn.execute("SELECT source_id FROM venues WHERE lower(name) = lower(%s)",
                                  (name,)).fetchone()
             if other and other["source_id"] not in (None, source_id):
                 name, renamed = f"{name} ({row.get('publisher') or source_id})", renamed + 1
             conn.execute(
                 "INSERT INTO venues (name, issns, adapter, source_id, publisher, category,"
-                " subscribed, needs_filter) VALUES (%s, %s, 'openalex', %s, %s, %s,"
-                " true, %s) ON CONFLICT (lower(name)) DO UPDATE SET issns = EXCLUDED.issns,"
+                " subscribed, needs_filter, subjects) VALUES (%s, %s, 'openalex', %s, %s, %s,"
+                " true, %s, %s) ON CONFLICT (lower(name)) DO UPDATE SET issns = EXCLUDED.issns,"
                 " adapter = 'openalex', source_id = EXCLUDED.source_id,"
                 " publisher = coalesce(venues.publisher, EXCLUDED.publisher),"
                 " category = coalesce(venues.category, EXCLUDED.category),"
-                " subscribed = true, needs_filter = EXCLUDED.needs_filter",
+                " subscribed = true, needs_filter = EXCLUDED.needs_filter,"
+                " subjects = EXCLUDED.subjects",
                 (name, issns, source_id, row.get("publisher") or None,
                  (row.get("category") or "").strip() or "Journals",
-                 (row.get("coded_class") or "").strip().upper() == "MIXED"))
+                 (row.get("coded_class") or "").strip().upper() == "MIXED", subjects))
             added += 1
     typer.echo(f"Subscribed to {added} venues ({renamed} named with their publisher added,"
                f" as another venue has the same name).")

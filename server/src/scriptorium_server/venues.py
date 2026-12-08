@@ -55,7 +55,7 @@ def listing(conn: psycopg.Connection, contains: str = "", count: int = 50,
                          {"like": like}).fetchone()["n"]
     rows = conn.execute(
         f"SELECT v.name, v.publisher, v.category, v.adapter, v.source_id, v.issns,"
-        f" v.needs_filter, (SELECT count(*) FROM items WHERE venue_id = v.id) AS items"
+        f" v.needs_filter, v.subjects, (SELECT count(*) FROM items WHERE venue_id = v.id) AS items"
         f" FROM venues v WHERE {where} ORDER BY lower(v.name) LIMIT %(count)s OFFSET %(offset)s",
         {"like": like, "count": count, "offset": offset}).fetchall()
     return {"total": total, "venues": rows}

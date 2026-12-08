@@ -154,3 +154,62 @@ def test_a_proceedings_venue_loads_as_conference_papers(db, tmp_path):
         ("conferencePaper", "Proceedings", venue["id"])}
     assert all(r["data"].get("proceedingsTitle") == "Conference on Tests (CoT)"
                and "publicationTitle" not in r["data"] for r in rows)
+
+
+def _server(db, subjects=()):
+    venue = db.execute("INSERT INTO venues (name, adapter, source_id, category, subscribed,"
+                       " subjects) VALUES ('Test Archive', 'openalex', 'S7', 'Preprints', true,"
+                       " %s) RETURNING *", (list(subjects),)).fetchone()
+    db.commit()
+    return venue
+
+
+def _topic(field, subfield, name):
+    return {"primary_topic": {
+        "field": {"id": f"https://openalex.org/fields/{field}", "display_name": name},
+        "subfield": {"id": f"https://openalex.org/subfields/{subfield}"}}}
+
+
+def test_a_preprint_server_loads_preprints_of_its_named_subjects(db, tmp_path):
+    venue = _server(db, ["33", "1702"])
+    works = [work(1, type="preprint", **_topic(33, 3312, "Social Sciences")),
+             work(2, type="preprint", **_topic(17, 1702, "Computer Science")),
+             work(3, type="preprint", **_topic(17, 1703, "Computer Science")),
+             work(4, type="preprint", **_topic(26, 2608, "Mathematics")),
+             work(5, type="preprint", doi=None, **_topic(33, 3304, "Social Sciences")),
+             work(6, type="preprint")]
+    result = load.Loader(db, batch=2).load_venue(venue, save(tmp_path, "S7", works))
+    assert result["new"] == 3
+    assert result["subject: Computer Science"] == 1 and result["subject: Mathematics"] == 1
+    assert result["subject: none"] == 1
+    rows = db.execute("SELECT type, category, venue_id, doi, data FROM items").fetchall()
+    assert {(r["type"], r["category"], r["venue_id"]) for r in rows} == {
+        ("preprint", "Preprints", venue["id"])}
+    assert all(r["data"].get("repository") == "Test Archive"
+               and "publicationTitle" not in r["data"] for r in rows)
+    assert sum(r["doi"] is None for r in rows) == 1  # a preprint without a DOI is held too
+
+
+def test_a_preprint_of_a_held_paper_is_recorded_on_it_not_added(db, venue, tmp_path):
+    load.Loader(db).load_venue(venue, save(tmp_path, "S1", [work(1)]))  # the published paper
+    server = _server(db)
+    early = work(9, type="preprint", title=work(1)["title"],
+                 doi="https://doi.org/10.48550/arXiv.2401.00001")
+    result = load.Loader(db).load_venue(server, save(tmp_path, "S7", [early, work(2, type="preprint")]))
+    assert result["new"] == 1
+    rows = db.execute("SELECT type, doi, other_ids FROM items ORDER BY doi").fetchall()
+    assert [r["type"] for r in rows] == ["journalArticle", "preprint"]
+    assert "arxiv:2401.00001" in rows[0]["other_ids"]  # found again under its arXiv number
+
+
+def test_a_published_paper_takes_its_preprints_place(db, venue, tmp_path):
+    server = _server(db)
+    early = work(9, type="preprint", doi="https://doi.org/10.48550/arXiv.2401.00002")
+    load.Loader(db).load_venue(server, save(tmp_path, "S7", [early]))
+    key = db.execute("SELECT key FROM items").fetchone()["key"]
+    later = work(1, title=early["title"])
+    result = load.Loader(db).load_venue(venue, save(tmp_path, "S1", [later]))
+    assert result["replaced another version"] == 1
+    row = db.execute("SELECT key, type, category, doi, other_ids FROM items").fetchone()
+    assert (row["key"], row["type"], row["category"]) == (key, "journalArticle", "Journals")
+    assert row["doi"] == "10.1234/n1" and "arxiv:2401.00002" in row["other_ids"]

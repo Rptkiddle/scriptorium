@@ -59,12 +59,44 @@ def test_rules():
 def test_a_social_science_only_venue_admits_papers_of_that_domain():
     def topic(domain):
         return {**WORK, "primary_topic": {"domain": {"display_name": domain}}}
-    assert openalex.rule(topic("Social Sciences"), social_only=True) is None
-    assert openalex.rule(topic("Health Sciences"), social_only=True) == "domain: Health Sciences"
-    assert openalex.rule(WORK, social_only=True) == "domain: none"
+    assert openalex.rule(topic("Social Sciences"), {"needs_filter": True}) is None
+    assert openalex.rule(topic("Health Sciences"), {"needs_filter": True}) == "domain: Health Sciences"
+    assert openalex.rule(WORK, {"needs_filter": True}) == "domain: none"
     assert openalex.rule(topic("Health Sciences")) is None  # other venues are taken whole
     assert openalex.rule({**topic("Social Sciences"), "type": "editorial"},
-                         social_only=True) == "type: editorial"
+                         {"needs_filter": True}) == "type: editorial"
+
+
+def test_a_preprint_venue_admits_preprints_and_only_its_named_subjects():
+    def topic(field, subfield, name="A Field"):
+        return {**WORK, "type": "preprint", "primary_topic": {
+            "field": {"id": f"https://openalex.org/fields/{field}", "display_name": name},
+            "subfield": {"id": f"https://openalex.org/subfields/{subfield}"}}}
+    server = {"category": "Preprints", "subjects": ["33", "1702", "2613"]}
+    assert openalex.rule({**WORK, "type": "preprint"}) == "type: preprint"  # not in a journal
+    assert openalex.rule({**WORK, "type": "preprint"}, {"category": "Preprints"}) is None
+    assert openalex.rule(WORK, {"category": "Preprints"}) is None  # an article there stays admitted
+    assert openalex.rule(topic(33, 3312), server) is None           # a named field, any subfield
+    assert openalex.rule(topic(17, 1702), server) is None           # a named subfield
+    assert openalex.rule(topic(26, 2613), server) is None           # the exception inside a field left out
+    assert openalex.rule(topic(17, 1703, "Computer Science"), server) == "subject: Computer Science"
+    assert openalex.rule(topic(26, 2608, "Mathematics"), server) == "subject: Mathematics"
+    assert openalex.rule({**WORK, "type": "preprint"}, server) == "subject: none"  # no topic
+    assert openalex.rule({**topic(33, 3312), "language": "id"}, server) == "language: id"
+
+
+def test_a_work_of_a_preprint_server_is_a_preprint():
+    server = {"name": "arXiv", "category": "Preprints"}
+    work = {**WORK, "type": "preprint", "doi": "https://doi.org/10.48550/arXiv.2604.19887"}
+    r = openalex.to_record(work, server)
+    assert (r["itemType"], r["repository"]) == ("preprint", "arXiv")
+    assert r["archiveID"] == "arXiv:2604.19887" and r["DOI"].lower() == "10.48550/arxiv.2604.19887"
+    assert not {"publicationTitle", "volume", "issue", "pages", "ISSN"} & set(r)
+    other = openalex.to_record({**WORK, "type": "preprint"}, {"name": "SSRN", "category": "Preprints"})
+    assert other["repository"] == "SSRN" and "archiveID" not in other
+    page = {**WORK, "doi": None, "primary_location": {"landing_page_url": "https://osf.io/abcde"}}
+    bare = openalex.to_record(page, {"name": "OSF Preprints", "category": "Preprints"})
+    assert "DOI" not in bare and bare["url"] == "https://osf.io/abcde"
 
 
 def test_book_review_signs():
@@ -107,3 +139,11 @@ def test_a_work_of_a_journal_stays_an_article_under_the_venues_name():
     r = openalex.to_record({**WORK, "type": "conference-paper"}, {"name": "J Comm", "category": "Journals"})
     assert r["itemType"] == "journalArticle" and r["publicationTitle"] == "J Comm"
     assert r["issue"] == "2" and "proceedingsTitle" not in r
+
+
+def test_a_name_written_family_first_is_split_at_its_comma():
+    assert openalex.split_name("van Ginneken, Bram") == {
+        "creatorType": "author", "firstName": "Bram", "lastName": "van Ginneken"}
+    assert openalex.split_name("Lee,  Hongki")["lastName"] == "Lee"
+    assert openalex.split_name("Bram van Ginneken")["lastName"] == "van Ginneken"  # unchanged
+    assert openalex.split_name("Smith, John, Jr.")["lastName"] == "Jr."  # two commas: left as before

@@ -133,6 +133,19 @@ def test_a_venue_list_can_say_which_venues_are_proceedings(run, db, tmp_path):
     assert kinds == {"S1": "Proceedings", "S2": "Journals"}  # no category given: a journal
 
 
+def test_a_venue_list_can_cut_a_preprint_server_to_named_subjects(run, db, tmp_path):
+    listing = tmp_path / "list.csv"
+    listing.write_text(
+        "openalex_id,journal,issns,publisher,coded_class,category,subjects\n"
+        "S1,Test Archive,,,,Preprints,33; 1702;2613\n"
+        "S2,Journal of Tests,1234-5678,ACM,PEOPLE,,\n")
+    assert run("venues", "import", str(listing)).exit_code == 0
+    rows = {r["source_id"]: r for r in db.execute("SELECT * FROM venues").fetchall()}
+    assert rows["S1"]["category"] == "Preprints" and rows["S1"]["subjects"] == ["33", "1702", "2613"]
+    assert rows["S2"]["subjects"] == []
+    assert "only 3 named subjects" in run("venues", "list").output
+
+
 def test_backfill_of_a_social_science_only_venue_admits_by_domain(db, venue, tmp_path, monkeypatch):
     social = {**WORK, "primary_topic": {"domain": {"display_name": "Social Sciences"}}}
     medical = {**NO_DOI, "primary_topic": {"domain": {"display_name": "Health Sciences"}}}

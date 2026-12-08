@@ -53,7 +53,7 @@ from scriptorium_server.sources.apis import http_session
 GROUP = 50  # venues named in one request; smaller groups finish sooner side by side
 # Where abstracts are looked up, in order. OpenAlex's own comes with the work.
 ABSTRACT_SOURCES = ("scopus", "sciencedirect", "springer")
-_DROPS = ("type:", "language:", "domain:")
+_DROPS = ("type:", "language:", "domain:", "subject:")
 
 
 def _fetch(groups: list[list[str]], since: str, api_key: str, parallel: int,
@@ -191,7 +191,7 @@ def _settle(conn: psycopg.Connection, works: list[dict], by_source: dict[str, di
                 elif item["doi"]:
                     without_abstract[item["key"]] = item["doi"]
             continue
-        reason = openalex.rule(work, bool(venue.get("needs_filter")))
+        reason = openalex.rule(work, venue)
         if reason is None and dry_run:
             reason = "would be admitted"
         elif reason is None:
