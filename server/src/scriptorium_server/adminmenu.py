@@ -107,7 +107,7 @@ def overview(conn: psycopg.Connection, current: settings.Settings, device: str =
             if d["value"] != d["default"]},
         "recent_admin_changes": recent_changes(conn),
         "tools": {"admin_settings": "show or change a setting",
-                  "admin_members": "members and their activity; add, revoke",
+                  "admin_members": "members and their activity; revoke",
                   "admin_venues": "subscribed venues; add, remove",
                   "admin_runs": "harvests and backups; start one now",
                   "admin_jobs": "PDF upload jobs and their failures; retry"},

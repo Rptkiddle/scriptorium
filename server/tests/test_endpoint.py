@@ -125,8 +125,11 @@ def test_an_admin_tool_is_refused_to_a_member_who_calls_it_all_the_same(world):
 
     async def run(client):
         await client.call_tool("admin_overview", {})
-    with pytest.raises(ToolError, match="admins|Unknown tool|not found"):
+    with pytest.raises(ToolError, match="for the server's admins"):
         as_member(world, "grace", run)
+    refused = [(r["request"], r["status"], r["subject"]) for r in log(world)
+               if r["request"].startswith("admin/")]
+    assert refused == [("admin/overview", 403, "grace")]
 
 
 def test_the_notice_is_asked_in_the_apps_dialog_and_the_answer_recorded(world):

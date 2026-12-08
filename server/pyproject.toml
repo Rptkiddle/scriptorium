@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
     "fastmcp>=4.1.8,<5",
+    "httpx2>=2.16",
     "pikepdf>=10.18",
     "psycopg[binary,pool]>=3.2",
     "pyjwt[crypto]>=2.9",

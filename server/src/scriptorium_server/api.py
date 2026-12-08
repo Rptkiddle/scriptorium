@@ -863,14 +863,9 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
 
     @app.post("/v1/admin/members")
     def admin_members(body: AdminMembersBody, request: Request) -> Any:
-        def work(conn, member):
-            reply = adminmenu.members_request(conn, member, body.action, body.name, body.confirm)
-            if "api_key" not in reply:
-                return reply
-            response = JSONResponse(reply)  # a new key is shown once and never logged
-            response.logged = {k: v for k, v in reply.items() if k != "api_key"}
-            return response
-        return admin(request, "members", body.model_dump(exclude_none=True), work)
+        return admin(request, "members", body.model_dump(exclude_none=True),
+                     lambda conn, member: adminmenu.members_request(
+                         conn, member, body.action, body.name, body.confirm))
 
     @app.post("/v1/admin/venues")
     def admin_venues(body: AdminVenuesBody, request: Request) -> Any:
