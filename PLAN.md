@@ -1,5 +1,13 @@
 # Scriptorium hub: implementation plan
 
+**Status.** This is the plan the hub was built from, kept as a record. Tasks 0 to 9, 11, 12, 15 and 16 are built as described. The design has since changed in three places, and the spec (`README.md`) is the current description:
+
+- Agents connect to an MCP endpoint on the server. The client on each member's machine (Task 10 and the client half of Task 12) is removed.
+- Members log in through an OpenID Connect provider. API keys (part of Task 8) are removed.
+- Exchange with a member's library is by .bib file and PDF upload. The Zotero plugin and the Zotero tools (Tasks 13 and 14) are removed.
+
+Added outside this plan: collections, the admin menu, the worker's schedule, the notice kept by the server, personal links, the web page.
+
 **Goal:** build the hub of the collaborative version: server, client and Zotero exchange, running on the departmental server for a small test group.
 
 **Architecture:** a FastAPI server over PostgreSQL with pgvector, one job worker that fills the stores, and a FastMCP client on each member's machine that is the only thing talking to the server. See the drawing and Table 1 in the spec.

@@ -14,7 +14,7 @@ Then type `/mcp` in a session, choose `scriptorium` and authenticate. Your brows
 
 ## Chat apps with connectors
 
-In the app's connector settings, add a custom connector with the address `https://<server>/mcp`. Where the form offers a choice of OAuth client, choose your own and enter the client ID; leave the secret empty. The app sends you to the login page the first time you use the connector.
+In the app's connector settings, add a custom connector with the address `https://<server>/mcp`. Where the form offers a choice of OAuth client, choose your own OAuth client and enter the client ID; leave the secret empty. The app sends you to the login page the first time you use the connector.
 
 An app of this kind keeps your login on its provider's servers and reaches Scriptorium from there.
 
