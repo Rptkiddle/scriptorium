@@ -24,7 +24,12 @@ from pathlib import Path
 import psycopg
 
 from scriptorium_server import items
-from scriptorium_server.identity import creator_keys, normalise_title, own_identifiers
+from scriptorium_server.identity import (
+    creator_keys,
+    is_preprint,
+    normalise_title,
+    own_identifiers,
+)
 from scriptorium_server.sources import openalex
 from scriptorium_server.sources.apis import http_session
 
@@ -62,7 +67,8 @@ def admit_work(conn: psycopg.Connection, work: dict, venue: dict) -> str:
     """Admit one work that passed the rules; returns what happened: "new",
     "held" (an item with its DOI, or the same paper without one, was in
     the collection), "replaced another version" (a held preprint gave way
-    to it) or "harvested before"."""
+    to it), "preprint of a held paper" (a preprint whose paper is held: it
+    is recorded on that item, not added) or "harvested before"."""
     work_id = (work.get("id") or "").rsplit("/", 1)[-1]
     if work_id and _held_openalex(conn, work_id):
         return "harvested before"
@@ -72,7 +78,8 @@ def admit_work(conn: psycopg.Connection, work: dict, venue: dict) -> str:
 
 def admit_record(conn: psycopg.Connection, record: dict, work_id: str, venue: dict) -> str:
     """admit_work for a work already in record form, placed under the
-    venue's name: "new", "held" or "replaced another version"."""
+    venue's name: "new", "held", "replaced another version" or "preprint
+    of a held paper"."""
     if not record.get("title"):
         raise ValueError("a work without a title")
     held = (items.holder(conn, own_identifiers(record)) if record.get("DOI")
@@ -82,7 +89,8 @@ def admit_record(conn: psycopg.Connection, record: dict, work_id: str, venue: di
     else:
         key, new = items.admit(conn, record, "venue", publisher=venue.get("publisher"),
                                category=venue.get("category"))
-        outcome = "new" if new else "replaced another version"
+        outcome = ("new" if new else "preprint of a held paper" if is_preprint(record)
+                   else "replaced another version")
     if work_id:
         conn.execute("UPDATE items SET openalex_id = %s WHERE key = %s AND openalex_id IS NULL",
                      (work_id, key))
@@ -133,6 +141,7 @@ def summary(result: dict) -> str:
                   or k in ("retracted", "no title", "failed"))
     return (f"{result.get('new', 0)} new, {result.get('held', 0)} already held,"
             f" {result.get('replaced another version', 0)} replaced a preprint,"
+            f" {result.get('preprint of a held paper', 0)} preprints of a held paper,"
             f" {result.get('harvested before', 0)} harvested before, {dropped} not admitted"
             f" (of {result.get('fetched', 0)})")
 

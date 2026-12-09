@@ -222,7 +222,8 @@ def summary(result: dict) -> str:
         line = f"dry run: {result.get('would be admitted', 0)} would be admitted"
     else:
         line = (f"{result.get('new', 0)} new, {result.get('held', 0)} already held,"
-                f" {result.get('replaced another version', 0)} replaced a preprint")
+                f" {result.get('replaced another version', 0)} replaced a preprint,"
+                f" {result.get('preprint of a held paper', 0)} preprints of a held paper")
     line += (f", {result.get('harvested before', 0)} harvested before, {dropped} not admitted"
              f" (of {result.get('fetched', 0)} works since {result['since']} in"
              f" {result['venues']} venues); abstracts:"

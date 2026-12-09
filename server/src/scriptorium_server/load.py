@@ -238,7 +238,10 @@ def load_files(conn: psycopg.Connection, venues: list[dict], files: Path, run_di
         for number, venue in enumerate(venues, 1):
             path = files / f"{venue['source_id']}.jsonl.gz"
             if not path.exists():
-                result = {"venue": venue["name"], "source_id": venue["source_id"], "no file": 1}
+                # a fetch that did not finish leaves <source_id>.jsonl.gz.part
+                missing = ("file incomplete" if path.with_name(path.name + ".part").exists()
+                           else "no file")
+                result = {"venue": venue["name"], "source_id": venue["source_id"], missing: 1}
             else:
                 result = loader.load_venue(venue, path)
             out.write(json.dumps(result, ensure_ascii=False) + "\n")

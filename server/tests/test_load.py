@@ -141,6 +141,12 @@ def test_load_files_writes_counts_and_reports_a_missing_file(db, venue, tmp_path
     assert json.loads((tmp_path / "totals.json").read_text())["fetched"] == 2
 
 
+def test_load_files_says_when_a_venues_file_is_an_unfinished_fetch(db, venue, tmp_path):
+    (tmp_path / "S1.jsonl.gz.part").write_bytes(b"")
+    result = load.load_files(db, [venue], tmp_path, tmp_path, report=lambda line: None)
+    assert result["file incomplete"] == 1 and "no file" not in result
+
+
 def test_a_proceedings_venue_loads_as_conference_papers(db, tmp_path):
     venue = db.execute("INSERT INTO venues (name, adapter, source_id, publisher, category,"
                        " subscribed) VALUES ('Conference on Tests (CoT)', 'openalex', 'S9',"
@@ -196,7 +202,8 @@ def test_a_preprint_of_a_held_paper_is_recorded_on_it_not_added(db, venue, tmp_p
     early = work(9, type="preprint", title=work(1)["title"],
                  doi="https://doi.org/10.48550/arXiv.2401.00001")
     result = load.Loader(db).load_venue(server, save(tmp_path, "S7", [early, work(2, type="preprint")]))
-    assert result["new"] == 1
+    assert result["new"] == 1 and result["preprint of a held paper"] == 1
+    assert "replaced another version" not in result
     rows = db.execute("SELECT type, doi, other_ids FROM items ORDER BY doi").fetchall()
     assert [r["type"] for r in rows] == ["journalArticle", "preprint"]
     assert "arxiv:2401.00001" in rows[0]["other_ids"]  # found again under its arXiv number

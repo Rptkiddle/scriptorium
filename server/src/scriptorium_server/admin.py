@@ -605,7 +605,7 @@ def load(
                                     report=typer.echo)
     line = (f"{len(venues)} venues in {result['seconds']:.0f} s: " + intake_summary(result))
     jobs.finish_run(run_dir, "partial" if result.get("failed") or result.get("no file")
-                    else "ok", line)
+                    or result.get("file incomplete") else "ok", line)
     typer.echo(line + f"; counts in {run_dir}")
 
 
@@ -613,7 +613,8 @@ def intake_summary(result: dict) -> str:
     from scriptorium_server import intake
 
     extra = "".join(f", {result[name]} {name}" for name in ("repeated in the files", "failed",
-                                                             "no file") if result.get(name))
+                                                             "no file", "file incomplete")
+                    if result.get(name))
     return intake.summary(result) + extra
 
 
