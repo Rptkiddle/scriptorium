@@ -18,7 +18,7 @@ from xml.etree import ElementTree as ET
 
 import psycopg
 
-from scriptorium_server import items
+from scriptorium_server import access, items
 from scriptorium_server.embedding import Embedder, embed_pending
 from scriptorium_server.filestore import FileStore, UnreadablePdf, digest
 from scriptorium_server.grobid import Grobid
@@ -176,6 +176,7 @@ class Context:
     embedder: Embedder | None = None
     registry: Callable | None = None  # sources.crossref.fetch: (kind, value) -> (record, relation) | None
     batch_size: int = 32
+    licence: Callable | None = None  # licences.reader(): (conn, item key) -> None
 
 
 def process(conn: psycopg.Connection, job, ctx: Context) -> str:
@@ -187,7 +188,9 @@ def process(conn: psycopg.Connection, job, ctx: Context) -> str:
 
     The item is found, or, for an identifier the collection does not hold,
     fetched from the registry and admitted (provenance "pdf_upload"). An item
-    with a PDF already keeps it, and the upload is let go. The PDF the
+    with a PDF already keeps it, and the upload is let go (_held_already).
+    The member whose PDF is stored may read the item's full text, whatever
+    its licence (access.py). The PDF the
     seed import awaits for an item is stored without parsing. Otherwise
     GROBID parses the PDF; the PDF must be the item's publication
     (mismatch()); its passages replace the item's, the stripped PDF is
@@ -280,6 +283,26 @@ def _store_file(conn: psycopg.Connection, ctx: Context, path: Path, key: str, md
     conn.execute("DELETE FROM pending_files WHERE item = %s", (key,))
 
 
+def _held_already(conn: psycopg.Connection, job, ctx: Context, path: Path, key: str, md5: str,
+                  tei_xml: bytes | None) -> str:
+    """An upload for an item whose PDF is held: the file is let go. Where
+    the item's full text is closed to the member, the upload earns access
+    to it, provided the file is the stored PDF as it was uploaded, or is
+    the item's publication by the check a first upload passes (mismatch())."""
+    let_go = f"already held: {key} has a PDF already; this one was let go"
+    if job.member is None or access.is_open(conn, key) or access.granted(conn, key, job.member):
+        return let_go
+    if not conn.execute("SELECT 1 FROM files WHERE item = %s AND source_md5 = %s",
+                        (key, md5)).fetchone():
+        tei_xml = tei_xml or _parse(ctx, key, path, md5)
+        item = items.get(conn, key)
+        if reason := mismatch(tei_xml, item["title"], item["creators"] or [], item["doi"] or ""):
+            raise Rejected(reason)
+    access.grant(conn, key, job.member, "repeat upload")
+    conn.commit()
+    return let_go + ", and you can now read its full text"
+
+
 def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
     md5 = digest(path, "md5")
     tei_xml = None
@@ -296,11 +319,14 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
     if job.id is not None:  # the member's progress names the item the PDF went to
         conn.execute("UPDATE jobs SET payload = payload || jsonb_build_object('resolved', %s::text)"
                      " WHERE id = %s", (key, job.id))
+    if ctx.licence is not None:  # whether the full text is open to all: asked once per item
+        ctx.licence(conn, key)
     if conn.execute("SELECT 1 FROM files WHERE item = %s", (key,)).fetchone():
-        return f"already held: {key} has a PDF already; this one was let go"
+        return _held_already(conn, job, ctx, path, key, md5, tei_xml)
     if conn.execute("SELECT 1 FROM pending_files WHERE item = %s AND md5 = %s",
                     (key, md5)).fetchone():
         _store_file(conn, ctx, path, key, md5, job.member)
+        access.grant(conn, key, job.member, "upload")
         conn.commit()
         return f"stored: {key}, the PDF its full text was made from"
     tei_xml = tei_xml or _parse(ctx, key, path, md5)
@@ -313,6 +339,7 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
         raise Rejected(f"{exc} (a scan, or a short item whose text GROBID reads as the"
                        " abstract)") from exc
     _store_file(conn, ctx, path, key, md5, job.member)
+    access.grant(conn, key, job.member, "upload")
     conn.execute("DELETE FROM passages WHERE item = %s", (key,))
     with conn.cursor().copy("COPY passages (item, idx, part, pages, text, embed_text, artefact)"
                             " FROM STDIN") as copy:

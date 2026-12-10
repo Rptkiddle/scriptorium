@@ -498,7 +498,8 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
             auth.check_limit(body.count, limit("per_request"))
             ranking: list = []
             reply = retrieval.list_items(conn, _filters(body.filters, conn, member), body.count,
-                                         body.offset, body.order, body.fields, ranking)
+                                         body.offset, body.order, body.fields, ranking,
+                                         member=member["id"])
             return _logged(reply, ranking)
         return serve(request, "items", body.model_dump(exclude_none=True), run)
 
@@ -509,7 +510,8 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
             ranking: list = []
             reply = retrieval.search_items(conn, embedder, body.query,
                                            _filters(body.filters, conn, member), body.count,
-                                           body.fields, body.phrase, ranking)
+                                           body.fields, body.phrase, ranking,
+                                           member=member["id"])
             return _logged(reply, ranking)
         return serve(request, "search/items", body.model_dump(exclude_none=True), run)
 
@@ -519,13 +521,13 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
             auth.check_limit(body.count, limit("per_request"))
             return retrieval.search_passages(conn, embedder, body.query,
                                              _filters(body.filters, conn, member), body.count,
-                                             body.phrase)
+                                             body.phrase, member=member["id"])
         return serve(request, "search/passages", body.model_dump(exclude_none=True), run)
 
     @app.get("/v1/items/{key}")
     def item(key: str, request: Request) -> Any:
         def run(conn, member):
-            found = retrieval.item(conn, key)
+            found = retrieval.item(conn, key, member["id"])
             if found is None:
                 raise auth.Refused(404, f"no item with key or citation key {key!r}")
             return {**found, "collections": member_collections.for_item(
@@ -537,7 +539,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         def run(conn, member):
             auth.check_limit(body.count, limit("per_request"), "values")
             return retrieval.facets(conn, body.field, _filters(body.filters, conn, member),
-                                    body.contains, body.count)
+                                    body.contains, body.count, member=member["id"])
         return serve(request, "facets", body.model_dump(exclude_none=True), run)
 
     @app.post("/v1/bibtex")
@@ -754,9 +756,11 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
                 raise auth.Refused(403, "this server does not hand out PDFs at present; the"
                                         " full texts it holds stay searchable")
             try:
-                found = files.held_file(conn, key, store)
+                found = files.held_file(conn, key, store, member["id"])
             except files.NotHeld as exc:
                 raise auth.Refused(404, str(exc)) from exc
+            except files.Closed as exc:
+                raise auth.Refused(403, str(exc)) from exc
             name = f"{found['citation_key'] or found['key']}.pdf"
             response = FileResponse(found["path"], media_type="application/pdf", filename=name,
                                     headers={"X-Scriptorium-SHA256": found["sha256"]})
@@ -795,7 +799,8 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
             fields = list(body.fields or retrieval.DEFAULT_FIELDS)
             with_key = fields if "key" in fields else ["key", *fields]
             got = retrieval.list_items(conn, {"item_keys": [p["item"] for p in page]}, len(page),
-                                       0, "added", with_key)["items"] if page else []
+                                       0, "added", with_key,
+                                       member=member)["items"] if page else []
             by_key = {item["key"]: item for item in got}
             items = []
             for p in page:

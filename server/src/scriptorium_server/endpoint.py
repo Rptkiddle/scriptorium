@@ -58,6 +58,13 @@ Values within one filter match any; different filters must all hold. Resolve ven
 and category names with facets first. The query holds the topic only; who, where and when are \
 filters.
 
+Full text is open to every member when its publication carries an open licence (a Creative \
+Commons licence or a public-domain dedication; item shows the licence). Any other full text is \
+read only by members who uploaded a PDF of that publication. has_fulltext, search_passages and \
+item report the full text this member may read. When item says fulltext "closed", a full text \
+is held that the member may not read yet: uploading the member's own PDF of that publication \
+(pdf_upload) gives them access.
+
 A reply holds a limited amount of text. A longer result is cut to its first rows and says so: \
 ask for fewer fields, narrow the filters, or read on with offset where the tool has one.
 
@@ -330,10 +337,12 @@ def build(api: Callable[[], object]) -> FastMCP:
     @mcp.tool
     async def search_passages(query: str, ctx: Context, filters: dict | None = None,
                               count: int = 10, phrase: str | None = None) -> dict:
-        """What papers SAY: paragraphs of held full texts nearest the query
-        by meaning, within the item filters, best first. Each passage comes
+        """What papers SAY: paragraphs of full texts nearest the query by
+        meaning, within the item filters, best first. Each passage comes
         with its text, pages, part (body, footnote, appendix) and the item it
-        is from. Only items with full text are searched (has_fulltext).
+        is from. Only full texts the member may read are searched
+        (has_fulltext): those of openly licensed publications, and those
+        the member uploaded a PDF of.
         phrase: an exact phrase the passage must also hold."""
         return await served(ctx, "POST", "/v1/search/passages", {
             "query": query, "filters": filters, "count": count, "phrase": phrase},
@@ -344,9 +353,11 @@ def build(api: Callable[[], object]) -> FastMCP:
     @mcp.tool
     async def item(key: str, ctx: Context) -> dict:
         """One item in full, by item key or citation key: all bibliographic
-        fields, abstract, creators, recorded preprints, how many passages it
-        has, whether its full text is held, and which of the member's
-        collections hold it."""
+        fields, abstract, creators, recorded preprints, its licence, what
+        its full text is to the member (fulltext: "open", "yours", "closed"
+        when held but not readable by this member, or none held), how many
+        passages the member may read, whether its PDF is held, and which of
+        the member's collections hold it."""
         return await served(ctx, "GET", f"/v1/items/{key}")
 
     @mcp.tool
@@ -401,8 +412,12 @@ def build(api: Callable[[], object]) -> FastMCP:
 
     @mcp.tool
     async def pdf_upload(ctx: Context, files: int = 20) -> dict:
-        """Donate the member's PDFs to Scriptorium, where all members can
-        search their text; only on the member's request. Returns an address
+        """Donate the member's PDFs to Scriptorium; only on the member's
+        request. The text of an openly licensed publication becomes
+        searchable for all members; any other text for the member, and for
+        others who upload a PDF of the same publication. A PDF of a
+        publication whose full text is held but closed to the member gives
+        the member access to it. Returns an address
         that takes `files` PDFs for half an hour. Send each PDF to it
         yourself, one request per file, with the PDF as the request body,
         for example:

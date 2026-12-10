@@ -23,7 +23,7 @@ from pathlib import Path
 
 import psycopg
 
-from scriptorium_server import items
+from scriptorium_server import access, items
 from scriptorium_server.identity import (
     creator_keys,
     is_preprint,
@@ -73,13 +73,16 @@ def admit_work(conn: psycopg.Connection, work: dict, venue: dict) -> str:
     if work_id and _held_openalex(conn, work_id):
         return "harvested before"
     record = openalex.to_record(work, venue)
-    return admit_record(conn, record, work_id, venue)
+    return admit_record(conn, record, work_id, venue, openalex.licence(work))
 
 
-def admit_record(conn: psycopg.Connection, record: dict, work_id: str, venue: dict) -> str:
+def admit_record(conn: psycopg.Connection, record: dict, work_id: str, venue: dict,
+                 licence: str | None = access.NOT_READ) -> str:
     """admit_work for a work already in record form, placed under the
     venue's name: "new", "held", "replaced another version" or "preprint
-    of a held paper"."""
+    of a held paper". `licence` is the work's licence at the source (None:
+    it records none); it is kept with the item, unless the work is a
+    preprint and the item its published paper."""
     if not record.get("title"):
         raise ValueError("a work without a title")
     held = (items.holder(conn, own_identifiers(record)) if record.get("DOI")
@@ -94,6 +97,10 @@ def admit_record(conn: psycopg.Connection, record: dict, work_id: str, venue: di
     if work_id:
         conn.execute("UPDATE items SET openalex_id = %s WHERE key = %s AND openalex_id IS NULL",
                      (work_id, key))
+    if licence != access.NOT_READ and outcome != "preprint of a held paper" and not (
+            outcome == "held" and is_preprint(record) and not conn.execute(
+                "SELECT 1 FROM items WHERE key = %s AND type = 'preprint'", (key,)).fetchone()):
+        access.record_licence(conn, key, licence)
     conn.commit()
     return outcome
 

@@ -5,6 +5,10 @@ ready to be sent. The caller says how many results, which fields and in
 what order; nothing here keeps results between requests. No reply holds a
 member's name or number: provenance is given by its kind only.
 
+"Full text" in a reply, a filter or a facet (has_fulltext) means full text
+the asking member may read (access.READABLE): the functions that report it
+take the member and read as that member.
+
 Vector searches pass the query vector as a value, which is what lets the
 database use its vector index, and scan the index on until enough rows pass
 the filters. A search within given item keys (a set sent back by the
@@ -16,6 +20,7 @@ from collections.abc import Callable
 
 import psycopg
 
+from scriptorium_server import access
 from scriptorium_server import items as collection
 from scriptorium_server.embedding import Embedder, vector_literal
 from scriptorium_server.identity import author_names, classify, query_key
@@ -47,7 +52,7 @@ ORDERS = {"added": "i.added_at DESC, i.key",
           "title": "i.title_norm, i.key"}
 FACETS = {"year": "i.year::text", "venue": "v.name", "publisher": "i.publisher",
           "category": "i.category", "type": "i.type", "provenance": "i.provenance_kind",
-          "has_fulltext": "i.has_fulltext::text"}
+          "has_fulltext": f"{access.READABLE}::text"}
 BIB_FORMATS = ("biblatex", "bibtex")
 _FROM = "FROM items i LEFT JOIN venues v ON v.id = i.venue_id"
 
@@ -80,7 +85,7 @@ def where(filters: dict | None) -> tuple[str, list]:
         sql.append(by_author.format("%s"))
         values.append(query_key(author))
     simple = {"years": "i.year = ANY(%s)", "year_from": "i.year >= %s", "year_to": "i.year <= %s",
-              "types": "i.type = ANY(%s)", "has_fulltext": "i.has_fulltext = %s",
+              "types": "i.type = ANY(%s)", "has_fulltext": f"{access.READABLE} = %s",
               "added_since": "i.added_at >= %s::date", "provenance": "i.provenance_kind = ANY(%s)",
               "item_keys": "i.key = ANY(%s)"}
     for name, condition in simple.items():
@@ -128,7 +133,7 @@ def _item(row: dict, fields: tuple[str, ...]) -> dict:
 
 
 _COLUMNS = ("i.key, i.citation_key, i.type, i.title, i.creators, i.year, i.date, v.name AS venue,"
-            " i.publisher, i.category, i.doi, i.arxiv_id, i.abstract, i.has_fulltext,"
+            f" i.publisher, i.category, i.doi, i.arxiv_id, i.abstract, {access.READABLE} AS has_fulltext,"
             " i.provenance_kind, i.added_at, i.other_ids, i.data")
 
 
@@ -137,7 +142,7 @@ _COLUMNS = ("i.key, i.citation_key, i.type, i.title, i.creators, i.year, i.date,
 
 def list_items(conn: psycopg.Connection, filters: dict | None = None, count: int = 20,
                offset: int = 0, order: str = "added", fields: list[str] | None = None,
-               ranking: list | None = None) -> dict:
+               ranking: list | None = None, member: int | None = None) -> dict:
     """Items by filters only: {"total", "items"}. count=0 gives the total
     alone. `ranking`, when given, is filled with each returned item's key
     and rank, whatever fields the reply holds (for the usage log)."""
@@ -145,6 +150,7 @@ def list_items(conn: psycopg.Connection, filters: dict | None = None, count: int
         raise BadRequest(f"order must be one of {', '.join(ORDERS)}")
     chosen = _fields(fields)
     condition, values = where(filters)
+    access.as_reader(conn, member)
     total = conn.execute(f"SELECT count(*) AS n {_FROM} WHERE {condition}", values).fetchone()["n"]
     rows = conn.execute(f"SELECT {_COLUMNS} {_FROM} WHERE {condition} ORDER BY {ORDERS[order]}"
                         " LIMIT %s OFFSET %s", [*values, count, offset]).fetchall() if count else []
@@ -153,9 +159,12 @@ def list_items(conn: psycopg.Connection, filters: dict | None = None, count: int
     return {"total": total, "items": [_item(r, chosen) for r in rows]}
 
 
-def item(conn: psycopg.Connection, key: str) -> dict | None:
-    """One item in full, by item key or citation key, with how many
-    passages it has and whether its PDF is held; None when not held."""
+def item(conn: psycopg.Connection, key: str, member: int | None = None) -> dict | None:
+    """One item in full, by item key or citation key, with its licence,
+    what its full text is to the member ("open", "yours", "closed" or
+    None), how many passages the member may read and whether its PDF is
+    held; None when the item is not held."""
+    access.as_reader(conn, member)
     row = conn.execute(f"SELECT {_COLUMNS} {_FROM} WHERE i.key = %s OR i.citation_key = %s"
                        " ORDER BY (i.key = %s) DESC LIMIT 1", (key, key, key)).fetchone()
     if row is None:
@@ -163,14 +172,18 @@ def item(conn: psycopg.Connection, key: str) -> dict | None:
     extra = conn.execute(
         "SELECT (SELECT count(*) FROM passages WHERE item = %(k)s) AS passages,"
         " EXISTS (SELECT 1 FROM files WHERE item = %(k)s) AS pdf_held", {"k": row["key"]}).fetchone()
-    return {**_item(row, FIELDS), "creators": row["creators"], **extra}
+    state = access.state(conn, row["key"], member)
+    if state["fulltext"] not in ("open", "yours"):
+        extra["passages"] = 0
+    return {**_item(row, FIELDS), "creators": row["creators"], **extra, **state}
 
 
 def facets(conn: psycopg.Connection, field: str, filters: dict | None = None,
-           contains: str = "", count: int = 50) -> dict:
+           contains: str = "", count: int = 50, member: int | None = None) -> dict:
     """The values a filter can take, with how many items have each, most
     frequent first: {"field", "values": [{"value", "items"}], "more"}."""
     condition, values = where(filters)
+    access.as_reader(conn, member)
     if field == "author":
         sql = (f"SELECT c.name_key AS value, count(DISTINCT c.item) AS n {_FROM}"
                f" JOIN item_creators c ON c.item = i.key WHERE {condition}"
@@ -206,7 +219,7 @@ def _phrase(phrase: str | None, column: str) -> tuple[str, list]:
 def search_items(conn: psycopg.Connection, embedder: Embedder, query: str,
                  filters: dict | None = None, count: int = 20,
                  fields: list[str] | None = None, phrase: str | None = None,
-                 ranking: list | None = None) -> dict:
+                 ranking: list | None = None, member: int | None = None) -> dict:
     """Items whose title and abstract are nearest the query, within the
     filters and, when given, holding the exact phrase: {"items"}, each with
     a "score" (cosine similarity, 1 = identical). `ranking`, when given, is
@@ -220,6 +233,7 @@ def search_items(conn: psycopg.Connection, embedder: Embedder, query: str,
     vector = vector_literal(embedder.embed_query(query, "items"))
     condition += keyword + " AND i.embedding IS NOT NULL"
     values += keyword_values
+    access.as_reader(conn, member)
     if (filters or {}).get("item_keys"):
         sql = (f"WITH chosen AS MATERIALIZED (SELECT {_COLUMNS}, i.embedding {_FROM}"
                f" WHERE {condition}) SELECT *, embedding <=> %s::halfvec AS distance"
@@ -238,16 +252,18 @@ def search_items(conn: psycopg.Connection, embedder: Embedder, query: str,
 
 def search_passages(conn: psycopg.Connection, embedder: Embedder, query: str,
                     filters: dict | None = None, count: int = 10,
-                    phrase: str | None = None) -> dict:
-    """Passages of held full texts nearest the query, within the item
-    filters and, when given, holding the exact phrase: {"passages"}, each
-    with its text, part, pages, score and the item it belongs to."""
+                    phrase: str | None = None, member: int | None = None) -> dict:
+    """Passages of the full texts the member may read nearest the query,
+    within the item filters and, when given, holding the exact phrase:
+    {"passages"}, each with its text, part, pages, score and the item it
+    belongs to."""
     if not (query or "").strip():
         raise BadRequest("a search needs a query")
     condition, values = where(filters)
     keyword, keyword_values = _phrase(phrase, "p.tsv")
     vector = vector_literal(embedder.embed_query(query, "passages"))
-    condition += keyword + " AND p.embedding IS NOT NULL"
+    condition += keyword + f" AND p.embedding IS NOT NULL AND {access.READABLE}"
+    access.as_reader(conn, member)
     values += keyword_values
     columns = ("p.item, p.idx, p.part, p.pages, p.text, i.citation_key, i.title, i.year,"
                " i.creators")
@@ -274,7 +290,8 @@ def search_passages(conn: psycopg.Connection, embedder: Embedder, query: str,
 Registry = Callable[[str, str], tuple[dict, dict | None] | None]
 
 
-def _brief(conn: psycopg.Connection, key: str) -> dict:
+def _brief(conn: psycopg.Connection, key: str, member: int | None = None) -> dict:
+    access.as_reader(conn, member)  # each time: an admission in between ends the transaction
     row = conn.execute(f"SELECT {_COLUMNS} {_FROM} WHERE i.key = %s", (key,)).fetchone()
     return _item(row, DEFAULT_FIELDS)
 
@@ -293,10 +310,10 @@ def lookup(conn: psycopg.Connection, inputs: list[str], member: int | None = Non
         if kind == "title":
             rows = conn.execute("SELECT key FROM items WHERE title_norm = %s ORDER BY key",
                                 (value,)).fetchall() if value else []
-            result["items"] = [_brief(conn, r["key"]) for r in rows]
+            result["items"] = [_brief(conn, r["key"], member) for r in rows]
             result["found"] = bool(rows)
         elif key := collection.holder(conn, [f"{kind}:{value}"]):
-            held = _brief(conn, key)
+            held = _brief(conn, key, member)
             own = (held["doi"] or "").lower() == value or kind == "arxiv" and conn.execute(
                 "SELECT 1 FROM items WHERE key = %s AND lower(arxiv_id) = %s", (key, value)).fetchone()
             result.update(found=True, items=[held])
@@ -317,7 +334,7 @@ def lookup(conn: psycopg.Connection, inputs: list[str], member: int | None = Non
                     record, relation = known
                     key, created = collection.admit(conn, record, "activity", member,
                                                     relation=relation)
-                    result.update(found=True, items=[_brief(conn, key)])
+                    result.update(found=True, items=[_brief(conn, key, member)])
                     result["note"] = ("added to the collection from the registry" if created
                                       else "held as another version of this publication")
         results.append(result)

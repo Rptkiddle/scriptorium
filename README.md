@@ -78,7 +78,7 @@ Connecting an agent: `docs/connect.md`. Installing a server: `docs/deploy.md`.
 | find | `lookup` | `/v1/lookup` | Identifiers (DOI, arXiv ID), exact titles. An identifier not held is fetched, verified and added |
 | find | `list_items` | `/v1/items` | Items by filters only; counts |
 | find | `search_items` | `/v1/search/items` | Title + abstract vectors, within filters |
-| find | `search_passages` | `/v1/search/passages` | Paragraph vectors of held full texts, within filters |
+| find | `search_passages` | `/v1/search/passages` | Paragraph vectors of the full texts the member may read, within filters |
 | inspect | `item` | `/v1/items/{key}` | One item in full |
 | inspect | `facets` | `/v1/facets` | Values a filter can take, with counts |
 | inspect | `bibtex` | `/v1/bibtex` | Chosen items, formatted |
@@ -141,7 +141,7 @@ Filters (find tools): author, year, venue, publisher, category, type, has full t
 
 ## 5. Users and data
 
-- An upload sends the PDF only. The uploader is noted per file. Uploaded PDFs become searchable for all members.
+- An upload sends the PDF only. The uploader is noted per file. The full text of a publication with an open licence (Creative Commons or public domain, as OpenAlex records it for the primary location) is searchable for all members; any other full text only for members who uploaded a PDF of that publication.
 - A member is named by the login provider's identifier. No tool reply to another member names a member; admins see members by identifier.
 - Usage log: maximal. One entry per request of a member: time, duration, member, the request with all inputs (query text and filters included), the full reply or the error, the route, the agent app's name, the server's code version. A search's entry also holds each returned item's key, rank and score. A request without a valid login leaves no entry. Network addresses are not logged. Conversations between a member and their agent are not sent to the server.
 
@@ -156,7 +156,7 @@ Wish list: cross-encoder reranking of the top retrieval results (Qwen3-Reranker-
 ## 7. Open questions
 
 - Who may become a member where the login provider covers more people than the institution wants to admit (a required role or group).
-- Whether members may read or download PDFs that other members uploaded; depends on licences.
+- Whether members may read full texts without an open licence that other members uploaded; closed until the institution's licences are clear.
 - Agent apps that can only register themselves with a login provider automatically.
 - The web page's sign-in, and upload, export and the notice on the page.
 - Workflows: redesigned for agents that connect directly; includes screening at scale and personal alerts.

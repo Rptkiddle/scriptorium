@@ -137,6 +137,15 @@ def _preprint_record(work: dict, venue: dict) -> dict:
     return {k: v for k, v in record.items() if v not in ("", [], None) or k == "creators"}
 
 
+def licence(work: dict) -> str | None:
+    """The licence OpenAlex records for a work's primary location
+    ("cc-by", "cc-by-nc-nd", "public-domain", "other-oa"), or None when it
+    records none. The licence of another copy (a preprint of a paper, say)
+    is not the work's."""
+    value = (work.get("primary_location") or {}).get("license")
+    return str(value).rstrip("/").rsplit("/", 1)[-1].lower() or None if value else None
+
+
 def domain(work: dict) -> str:
     """The OpenAlex domain of a work's primary topic ("Social Sciences",
     "Health Sciences", "Life Sciences", "Physical Sciences"), or ""."""

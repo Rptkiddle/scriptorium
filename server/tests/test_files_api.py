@@ -132,7 +132,7 @@ def test_download_saves_the_same_bytes(world):
     pdf_upload(world.ada, pdf_bytes(), identifier="10.1000/abc")
     world.work()
     sha = world.db.execute("SELECT sha256 FROM files").fetchone()["sha256"]
-    reply = world.grace.get(f"/v1/files/{world.key}")
+    reply = world.ada.get(f"/v1/files/{world.key}")
     assert reply.status_code == 200 and reply.headers["content-type"] == "application/pdf"
     assert reply.content == world.store.path(sha).read_bytes()
     assert reply.headers["x-scriptorium-sha256"] == sha
@@ -161,8 +161,70 @@ def test_held_lists_pdfs_and_the_log_keeps_only_the_count(world):
 def test_passage_search_finds_donated_text(world):
     pdf_upload(world.ada, pdf_bytes(), identifier="10.1000/abc")
     world.work()
-    found = world.grace.post("/v1/search/passages", json={"query": "zebra crossings"}).json()
+    found = world.ada.post("/v1/search/passages", json={"query": "zebra crossings"}).json()
     assert found["passages"] and found["passages"][0]["item"] == world.key
+
+
+# --- who may read a full text (access.py) --------------------------------------
+
+SEARCH = {"query": "zebra crossings"}
+
+
+def open_licence(world, licence="cc-by"):
+    world.db.execute("INSERT INTO item_licences (item, licence) VALUES (%s, %s) ON CONFLICT (item)"
+                     " DO UPDATE SET licence = EXCLUDED.licence", (world.key, licence))
+    world.db.commit()
+
+
+def test_a_closed_full_text_is_read_only_by_the_member_who_uploaded_it(world):
+    pdf_upload(world.ada, pdf_bytes(), identifier="10.1000/abc")
+    world.work()
+    assert world.ada.post("/v1/search/passages", json=SEARCH).json()["passages"]
+    assert world.grace.post("/v1/search/passages", json=SEARCH).json() == {"passages": []}
+    mine = world.ada.get(f"/v1/items/{world.key}").json()
+    assert mine["fulltext"] == "yours" and mine["has_fulltext"] is True and mine["passages"] > 0
+    theirs = world.grace.get(f"/v1/items/{world.key}").json()
+    assert theirs["fulltext"] == "closed" and theirs["has_fulltext"] is False
+    assert theirs["passages"] == 0 and theirs["pdf_held"] is True and theirs["licence"] is None
+
+    def total(client):
+        return client.post("/v1/items", json={"filters": {"has_fulltext": True},
+                                              "count": 0}).json()["total"]
+    assert total(world.ada) == 1 and total(world.grace) == 0
+    facet = world.grace.post("/v1/facets", json={"field": "has_fulltext"}).json()["values"]
+    assert facet == [{"value": "false", "items": 1}]
+    listed = world.grace.post("/v1/items", json={"fields": ["key", "has_fulltext"]}).json()["items"]
+    assert listed == [{"key": world.key, "has_fulltext": False}]
+    refused = world.grace.get(f"/v1/files/{world.key}")
+    assert refused.status_code == 403 and "no open licence" in refused.json()["error"]
+
+
+def test_an_open_licence_opens_a_full_text_to_every_member(world):
+    pdf_upload(world.ada, pdf_bytes(), identifier="10.1000/abc")
+    world.work()
+    open_licence(world, "cc-by-nc-nd")
+    assert world.grace.post("/v1/search/passages", json=SEARCH).json()["passages"]
+    seen = world.grace.get(f"/v1/items/{world.key}").json()
+    assert seen["fulltext"] == "open" and seen["licence"] == "cc-by-nc-nd" and seen["passages"] > 0
+    assert world.grace.get(f"/v1/files/{world.key}").status_code == 200
+    open_licence(world, "other-oa")  # names no licence: closed
+    assert world.grace.post("/v1/search/passages", json=SEARCH).json() == {"passages": []}
+    assert world.grace.get(f"/v1/files/{world.key}").status_code == 403
+
+
+def test_uploading_a_pdf_of_a_held_paper_earns_access_to_its_full_text(world):
+    data = pdf_bytes("a")
+    pdf_upload(world.ada, data, identifier="10.1000/abc")
+    world.work()
+    pdf_upload(world.grace, data, identifier="10.1000/abc")  # the very file that is stored
+    world.work()
+    mine = world.grace.get("/v1/pdf_uploads").json()["uploads"][0]
+    assert mine["state"] == "already held" and "can now read its full text" in mine["result"]
+    assert world.grace.post("/v1/search/passages", json=SEARCH).json()["passages"]
+    assert world.grace.get(f"/v1/items/{world.key}").json()["fulltext"] == "yours"
+    assert world.db.execute("SELECT count(*) AS n FROM files").fetchone()["n"] == 1
+    hows = world.db.execute("SELECT how FROM fulltext_access ORDER BY granted_at").fetchall()
+    assert [r["how"] for r in hows] == ["upload", "repeat upload"]
 
 
 def test_nothing_is_received_or_served_without_a_key(world, tmp_path):
@@ -217,9 +279,9 @@ def test_pdf_download_can_be_switched_off_and_full_text_search_goes_on(world):
     refused = world.grace.get(f"/v1/files/{world.key}")
     assert refused.status_code == 403 and "does not hand out PDFs" in refused.json()["error"]
     assert world.grace.get("/v1/health").json()["pdf_download"] is False
-    found = world.grace.post("/v1/search/passages", json={"query": "anything"})
+    found = world.ada.post("/v1/search/passages", json={"query": "anything"})
     assert found.status_code == 200 and found.json()["passages"]  # the text stays searchable
     assert world.grace.get("/v1/files/held").json()["count"] == 1  # and uploads can still compare
     settings.set_value("files.pdf_download", "on", world.settings_path)
-    assert world.grace.get(f"/v1/files/{world.key}").status_code == 200
+    assert world.ada.get(f"/v1/files/{world.key}").status_code == 200
 

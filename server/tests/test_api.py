@@ -57,6 +57,7 @@ def world(db, empty_schema, tmp_path):
     """A collection, two members, and a client holding the first member's login."""
     keys = [admit(db, p, "venue")[0] for p in PAPERS]
     db.execute("UPDATE items SET has_fulltext = true WHERE key = %s", (keys[0],))
+    db.execute("INSERT INTO item_licences (item, licence) VALUES (%s, 'cc-by')", (keys[0],))  # open to all
     db.cursor().executemany(
         "INSERT INTO passages (item, idx, part, pages, text, artefact) VALUES (%s, %s, 'body', %s, %s, %s)",
         [(keys[0], 0, "1", "Echo chambers form when people only read like-minded news.", False),
@@ -326,6 +327,7 @@ def test_lookup_with_registry_down_admits_nothing(world):
 def test_item_in_full_by_either_key(world):
     full = world.client.get(f"/v1/items/{world.keys[0]}").json()
     assert full["details"]["volume"] == "12" and full["passages"] == 3 and full["pdf_held"] is False
+    assert full["licence"] == "cc-by" and full["fulltext"] == "open"
     assert full["creators"][0]["lastName"] == "van Aalst" and full["provenance"] == "venue"
     assert world.client.get(f"/v1/items/{full['citation_key']}").json()["key"] == world.keys[0]
     missing = world.client.get("/v1/items/NOPE")

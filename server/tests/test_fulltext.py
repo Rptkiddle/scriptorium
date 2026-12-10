@@ -165,10 +165,10 @@ def pdf_upload(tmp_path):
 
 @pytest.fixture
 def ctx(tmp_path):
-    def make(grobid=None, registry=None):
+    def make(grobid=None, registry=None, licence=None):
         return Context(grobid=grobid or FakeTeiGrobid(), tei=TeiStore(tmp_path / "tei"),
                        files=FileStore(tmp_path / "data"), embedder=FakeEmbedder(),
-                       registry=registry)
+                       registry=registry, licence=licence)
     return make
 
 
@@ -312,3 +312,78 @@ def test_a_misread_doi_and_a_title_no_item_has_is_refused(db, ctx, pdf_upload):
         process(db, job({"file": str(pdf)}),
                 ctx(grobid=FakeTeiGrobid(misread), registry=lambda kind, value: None))
     assert not pdf.exists()
+
+
+# --- who may read the full text an upload brings (access.py) -------------------
+
+from scriptorium_server import access  # noqa: E402
+
+
+def test_the_member_whose_pdf_is_stored_may_read_its_full_text(db, ctx, pdf_upload):
+    key, _ = collection.admit(db, RECORD, "venue")
+    ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
+    process(db, job({"file": str(pdf_upload()), "item": key}, ada), ctx())
+    assert access.granted(db, key, ada) and not access.granted(db, key, grace)
+    assert not access.is_open(db, key)
+
+
+def test_the_stored_file_sent_again_earns_access_without_a_parse(db, ctx, pdf_upload):
+    key, _ = collection.admit(db, RECORD, "venue")
+    ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
+    first = pdf_upload()
+    data = first.read_bytes()
+    process(db, job({"file": str(first), "item": key}, ada), ctx())
+    again = pdf_upload("again.pdf")
+    again.write_bytes(data)
+    grobid = FakeTeiGrobid()
+    summary = process(db, job({"file": str(again), "item": key}, grace), ctx(grobid=grobid))
+    assert "can now read its full text" in summary and grobid.calls == []
+    assert access.granted(db, key, grace) and not again.exists()
+    assert db.execute("SELECT count(*) AS n FROM files").fetchone()["n"] == 1
+
+
+def test_another_copy_earns_access_only_when_it_is_the_publication(db, ctx, pdf_upload):
+    key, _ = collection.admit(db, RECORD, "venue")
+    ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
+    process(db, job({"file": str(pdf_upload()), "item": key}, ada), ctx())
+
+    def other(name):
+        path = pdf_upload(name)
+        path.write_bytes(path.read_bytes() + b"\n% another copy\n")
+        return path
+
+    wrong = FakeTeiGrobid(tei_of("A model of opinion dynamics", ["Smith"]))
+    with pytest.raises(Rejected):
+        process(db, job({"file": str(other("wrong.pdf")), "item": key}, grace), ctx(grobid=wrong))
+    assert not access.granted(db, key, grace)
+    right = FakeTeiGrobid()
+    summary = process(db, job({"file": str(other("right.pdf")), "item": key}, grace),
+                      ctx(grobid=right))
+    assert "can now read its full text" in summary and len(right.calls) == 1
+    assert access.granted(db, key, grace)
+    assert db.execute("SELECT count(*) AS n FROM files").fetchone()["n"] == 1
+
+
+def test_an_upload_for_an_open_full_text_is_let_go_unchecked(db, ctx, pdf_upload):
+    key, _ = collection.admit(db, RECORD, "venue")
+    ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
+    process(db, job({"file": str(pdf_upload()), "item": key}, ada), ctx())
+    access.record_licence(db, key, "cc-by")
+    db.commit()
+    grobid = FakeTeiGrobid()
+    summary = process(db, job({"file": str(pdf_upload("b.pdf")), "item": key}, grace),
+                      ctx(grobid=grobid))
+    assert summary.endswith("this one was let go") and grobid.calls == []
+    assert not access.granted(db, key, grace)  # nothing to earn: it is open
+
+
+def test_the_licence_is_read_when_a_pdf_arrives(db, ctx, pdf_upload):
+    key, _ = collection.admit(db, RECORD, "venue")
+    asked = []
+
+    def read(conn, item):
+        asked.append(item)
+        access.record_licence(conn, item, "cc-by")
+
+    process(db, job({"file": str(pdf_upload()), "item": key}), ctx(licence=read))
+    assert asked == [key] and access.is_open(db, key)

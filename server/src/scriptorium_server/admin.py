@@ -10,7 +10,16 @@ from typing import Annotated
 import psycopg
 import typer
 
-from scriptorium_server import __version__, db, embedding, jobs, members, schedule, settings
+from scriptorium_server import (
+    __version__,
+    access,
+    db,
+    embedding,
+    jobs,
+    members,
+    schedule,
+    settings,
+)
 from scriptorium_server import seed as seeding
 from scriptorium_server import venues as subscriptions
 
@@ -127,8 +136,9 @@ def worker_context(conn, current: settings.Settings, made: list):
     from scriptorium_server import fulltext
     from scriptorium_server.embedding import RealEmbedder
     from scriptorium_server.filestore import FileStore
+    from scriptorium_server import licences
     from scriptorium_server.grobid import Grobid
-    from scriptorium_server.sources import crossref
+    from scriptorium_server.sources import apis, crossref
     from scriptorium_server.tei import TeiStore
 
     if not made:
@@ -136,8 +146,14 @@ def worker_context(conn, current: settings.Settings, made: list):
             grobid=Grobid(str(current["grobid.address"])), tei=TeiStore(_data(current) / "tei"),
             files=FileStore(_data(current)),
             embedder=RealEmbedder(revision=embedding.stored_revision(conn) or None),
-            registry=crossref.fetch, batch_size=int(current["embedding.batch_size"])))
+            registry=crossref.fetch, batch_size=int(current["embedding.batch_size"]),
+            licence=licences.reader(apis.http_session("licence"), _openalex_key(current))))
     return made[0]
+
+
+def _openalex_key(current: settings.Settings) -> str:
+    """The OpenAlex key: the OPENALEX_API_KEY environment variable, else the setting."""
+    return os.environ.get("OPENALEX_API_KEY") or str(current["sources.openalex_api_key"])
 
 
 def connect() -> psycopg.Connection:
@@ -607,6 +623,44 @@ def load(
     jobs.finish_run(run_dir, "partial" if result.get("failed") or result.get("no file")
                     or result.get("file incomplete") else "ok", line)
     typer.echo(line + f"; counts in {run_dir}")
+
+
+@app.command()
+def licences(
+    files: Annotated[list[Path] | None, typer.Option(
+        help="A folder `fetch` wrote venues' files to; repeat for several. The licence of"
+             " each held item is read from its work in these files.")] = None,
+    ask: Annotated[bool, typer.Option("--ask", help="Ask OpenAlex for every item that still"
+                                      " has no licence recorded.")] = False,
+) -> None:
+    """Record the licence of items' publications, for items that have none
+    recorded (the harvest records it as it admits a work). An item's full
+    text is open to all members when its publication carries an open
+    licence; see `docs/deploy.md`. Run again, it reads only what is still
+    unread."""
+    from scriptorium_server import licences as reading
+    from scriptorium_server.sources import apis
+
+    current = settings.load()
+    if not files and not ask:
+        _fail("name --files <folder>, --ask, or both")
+    with connect() as conn:
+        if files:
+            result = reading.from_files(conn, files, report=typer.echo)
+            typer.echo("from the files: " + ", ".join(f"{v} {k}" for k, v in result.items()))
+        if ask:
+            try:
+                result = reading.lookup(conn, apis.http_session("licences"),
+                                        _openalex_key(current), report=typer.echo)
+            except psycopg.Error:
+                raise
+            except Exception as exc:  # noqa: BLE001 — the message may hold the key
+                _fail(f"asking OpenAlex stopped ({type(exc).__name__}); run it again to go on")
+            typer.echo("from OpenAlex: " + ", ".join(f"{v} {k}" for k, v in result.items()))
+        row = conn.execute(
+            "SELECT count(*) AS read, count(*) FILTER (WHERE licence = ANY(%s)) AS open"
+            " FROM item_licences", (list(access.OPEN_LICENCES),)).fetchone()
+    typer.echo(f"{row['read']} items have a licence reading; {row['open']} carry an open licence")
 
 
 def intake_summary(result: dict) -> str:

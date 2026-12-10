@@ -38,8 +38,10 @@ What Scriptorium does receive and record:
 
   • If you donate a PDF, we receive only the file and its DOI or arXiv
     ID. We remove highlights, notes and file metadata before storing it.
-    Donated PDFs are shared with all members, so please only donate
-    items that are appropriate to share (do not donate non-public
+    The text of a donated PDF is shared with all members when its
+    publication carries an open licence; otherwise it is available only
+    to members who donated a PDF of the same publication. Please only
+    donate items that are appropriate to share (do not donate non-public
     records). If Scriptorium is unable to reconcile a donated item with
     a public identifier, it will be discarded.
 

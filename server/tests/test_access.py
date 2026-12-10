@@ -1,0 +1,251 @@
+"""Who may read a full text: the licence kept with each item as it comes in,
+read from the fetched files or from OpenAlex for items held before, and the
+rule itself for a caller that names no member."""
+
+import gzip
+import json
+
+from scriptorium_server import access, intake, items, licences, load, retrieval
+from scriptorium_server.embedding import FakeEmbedder, embed_pending_passages
+from scriptorium_server.sources import openalex
+
+from test_intake import NO_DOI, WORK, serve, venue  # noqa: F401
+
+
+def licensed(work, licence):
+    return {**work, "primary_location": {**work["primary_location"], "license": licence}}
+
+
+def licence_of(db, doi=None, key=None):
+    row = db.execute("SELECT l.licence, l.item FROM item_licences l JOIN items i ON i.key = l.item"
+                     " WHERE lower(i.doi) = %s OR i.key = %s", (doi, key)).fetchone()
+    return row["licence"] if row else access.NOT_READ
+
+
+def save(folder, source_id, works):
+    folder.mkdir(exist_ok=True)
+    with gzip.open(folder / f"{source_id}.jsonl.gz", "wt", encoding="utf-8") as f:
+        for w in works:
+            f.write(json.dumps(w) + "\n")
+    return folder / f"{source_id}.jsonl.gz"
+
+
+# --- the licence as the source gives it ------------------------------------------
+
+
+def test_the_licence_is_that_of_the_primary_location():
+    assert openalex.licence(licensed(WORK, "cc-by")) == "cc-by"
+    assert openalex.licence(licensed(WORK, "https://openalex.org/licenses/CC-BY-NC-ND")) == "cc-by-nc-nd"
+    assert openalex.licence(WORK) is None and openalex.licence({"primary_location": None}) is None
+    elsewhere = {**WORK, "best_oa_location": {"license": "cc-by"},
+                 "locations": [{"license": None}, {"license": "cc-by"}]}
+    assert openalex.licence(elsewhere) is None  # another copy's licence is not the work's
+
+
+def test_only_named_open_licences_open_a_full_text(db):
+    key = items.insert(db, {"itemType": "journalArticle", "title": "A paper"}, "venue")
+    assert not access.is_open(db, key)  # not read: closed
+    for name in ("cc-by", "cc-by-sa", "cc-by-nc", "cc-by-nc-sa", "cc-by-nd", "cc-by-nc-nd",
+                 "public-domain"):
+        access.record_licence(db, key, name)
+        assert access.is_open(db, key), name
+    for name in ("other-oa", None, "publisher-specific-oa"):
+        access.record_licence(db, key, name)
+        assert not access.is_open(db, key), name
+
+
+# --- kept as a work is admitted ---------------------------------------------------
+
+
+def test_the_harvest_keeps_each_works_licence(db, venue, tmp_path, monkeypatch):
+    serve(monkeypatch, [licensed(WORK, "cc-by"), NO_DOI])
+    intake.backfill(db, venue, tmp_path)
+    assert licence_of(db, "10.1234/a") == "cc-by"
+    rows = db.execute("SELECT licence FROM item_licences").fetchall()
+    assert sorted(str(r["licence"]) for r in rows) == ["None", "cc-by"]  # none recorded is kept too
+
+
+def test_a_held_paper_takes_the_licence_of_its_work(db, venue):
+    key = items.insert(db, {"itemType": "journalArticle", "title": "Something else",
+                            "DOI": "10.1234/a"}, "pdf_upload")
+    assert licence_of(db, key=key) == access.NOT_READ
+    assert intake.admit_work(db, licensed(WORK, "cc-by-nc"), venue) == "held"
+    assert licence_of(db, key=key) == "cc-by-nc"
+
+
+def test_a_preprints_licence_is_not_kept_with_its_published_paper(db, venue):
+    author = [{"creatorType": "author", "firstName": "Ada", "lastName": "Lovelace"}]
+    paper = items.insert(db, {"itemType": "journalArticle", "title": "Algorithmic news curation",
+                              "DOI": "10.9999/published", "creators": author}, "venue")
+    server = {**venue, "category": "Preprints", "name": "SocArXiv"}
+    preprint = licensed({**WORK, "type": "preprint", "doi": "https://doi.org/10.31235/osf.io/abcde"},
+                        "cc-by")
+    assert intake.admit_work(db, preprint, server) == "preprint of a held paper"
+    assert licence_of(db, key=paper) == access.NOT_READ
+    again = {**preprint, "id": "https://openalex.org/W77"}  # now held under its recorded identifier
+    assert intake.admit_work(db, again, server) == "held"
+    assert licence_of(db, key=paper) == access.NOT_READ
+
+
+def test_the_bulk_load_keeps_licences(db, venue, tmp_path):
+    works = [licensed({**WORK, "id": f"https://openalex.org/W{n}", "title": f"Paper number {n}",
+                       "doi": f"https://doi.org/10.1234/n{n}"}, tag)
+             for n, tag in enumerate(["cc-by", None, "other-oa"])]
+    held = items.insert(db, {"itemType": "journalArticle", "title": "Held already",
+                             "DOI": "10.1234/n0"}, "pdf_upload")
+    load.Loader(db, batch=2).load_venue(venue, save(tmp_path, "S1", works))
+    assert licence_of(db, key=held) == "cc-by"  # the one-by-one path
+    assert licence_of(db, "10.1234/n1") is None and licence_of(db, "10.1234/n2") == "other-oa"
+    assert db.execute("SELECT count(*) AS n FROM item_licences").fetchone()["n"] == 3
+
+
+# --- read afterwards, for items held before ---------------------------------------
+
+
+def test_licences_are_read_from_the_fetched_files(db, venue, tmp_path):
+    for n in (1, 2):
+        intake.admit_work(db, {**WORK, "id": f"https://openalex.org/W{n}", "title": f"Paper {n}",
+                               "doi": f"https://doi.org/10.1234/n{n}"}, venue)
+    db.execute("DELETE FROM item_licences")  # as held before licences were kept
+    published = items.insert(db, {"itemType": "journalArticle", "title": "A published paper",
+                                  "DOI": "10.9999/published"}, "pdf_upload")
+    db.execute("UPDATE items SET openalex_id = 'W9' WHERE key = %s", (published,))  # its preprint's ID
+    db.commit()
+    files = [licensed({**WORK, "id": "https://openalex.org/W1", "doi": "https://doi.org/10.1234/n1"},
+                      "cc-by"),
+             {**WORK, "id": "https://openalex.org/W2", "doi": "https://doi.org/10.1234/n2"},
+             licensed({**WORK, "id": "https://openalex.org/W9", "type": "preprint",
+                       "doi": "https://doi.org/10.31235/osf.io/abcde"}, "cc-by"),
+             licensed({**WORK, "id": "https://openalex.org/W404"}, "cc-by")]
+    save(tmp_path / "fetched", "S1", files)
+    result = licences.from_files(db, [tmp_path / "fetched"], report=lambda line: None)
+    assert result == {"files": 1, "works": 4, "matched": 2, "written": 2, "another version": 1}
+    assert licence_of(db, "10.1234/n1") == "cc-by" and licence_of(db, "10.1234/n2") is None
+    assert licence_of(db, key=published) == access.NOT_READ
+    again = licences.from_files(db, [tmp_path / "fetched"], report=lambda line: None)
+    assert again["written"] == 0  # only what is still unread
+
+
+def test_licences_are_asked_of_openalex_by_id_then_doi(db, monkeypatch):
+    by_id = items.insert(db, {"itemType": "journalArticle", "title": "By its OpenAlex ID"}, "venue")
+    by_doi = items.insert(db, {"itemType": "journalArticle", "title": "By its DOI",
+                               "DOI": "10.1234/doi"}, "pdf_upload")
+    arxiv = items.insert(db, {"itemType": "preprint", "title": "An arXiv preprint",
+                              "archiveID": "arXiv:2401.00001"}, "pdf_upload")
+    unknown = items.insert(db, {"itemType": "journalArticle", "title": "Unknown to OpenAlex",
+                                "DOI": "10.1234/unknown"}, "pdf_upload")
+    nameless = items.insert(db, {"itemType": "book", "title": "A book without identifiers"},
+                            "pdf_upload")
+    other = items.insert(db, {"itemType": "journalArticle", "title": "Carries its preprint's ID",
+                              "DOI": "10.1234/own"}, "pdf_upload")
+    db.execute("UPDATE items SET openalex_id = 'W1' WHERE key = %s", (by_id,))
+    db.execute("UPDATE items SET openalex_id = 'W2' WHERE key = %s", (other,))
+    db.commit()
+    asked = []
+
+    def ask(session, api_key, name, values):
+        asked.append((name, sorted(values)))
+        known = {"W1": {"id": "https://openalex.org/W1", "type": "article",
+                        "primary_location": {"license": "cc-by"}},
+                 "W2": {"id": "https://openalex.org/W2", "type": "preprint",
+                        "doi": "https://doi.org/10.31235/osf.io/abcde",
+                        "primary_location": {"license": "cc-by"}},
+                 "10.1234/doi": {"doi": "https://doi.org/10.1234/DOI", "type": "article",
+                                 "primary_location": {"license": "cc-by-nc-nd"}},
+                 "10.48550/arxiv.2401.00001": {"doi": "https://doi.org/10.48550/arxiv.2401.00001",
+                                               "type": "preprint", "primary_location": {}},
+                 "10.1234/own": {"doi": "https://doi.org/10.1234/own", "type": "article",
+                                 "primary_location": {"license": "public-domain"}}}
+        return [known[v] for v in values if v in known]
+
+    monkeypatch.setattr(licences, "_ask", ask)
+    result = licences.lookup(db, None, "key", report=lambda line: None)
+    assert [name for name, _ in asked] == ["openalex", "doi"]
+    assert licence_of(db, key=by_id) == "cc-by" and licence_of(db, key=by_doi) == "cc-by-nc-nd"
+    assert licence_of(db, key=arxiv) is None and licence_of(db, key=unknown) is None
+    assert licence_of(db, key=other) == "public-domain"  # asked again by its own DOI
+    assert licence_of(db, key=nameless) == access.NOT_READ
+    assert result["found"] == 4 and result["not known"] == 1 and result["no identifier"] == 1
+    assert result["another version"] == 1 and result["requests"] == 2
+
+
+def test_the_upload_reader_asks_once_and_survives_an_unreachable_source(db, monkeypatch):
+    key = items.insert(db, {"itemType": "journalArticle", "title": "A paper", "DOI": "10.1234/x"},
+                       "pdf_upload")
+    db.commit()
+    calls = []
+
+    def down(session, api_key, name, values):
+        calls.append(values)
+        raise OSError("no route")
+
+    monkeypatch.setattr(licences, "_ask", down)
+    read = licences.reader(None, "key")
+    read(db, key)
+    assert calls and licence_of(db, key=key) == access.NOT_READ  # unread counts as closed
+    monkeypatch.setattr(licences, "_ask", lambda s, k, name, values: [
+        {"doi": "https://doi.org/10.1234/x", "type": "article", "primary_location": {"license": "cc-by"}}])
+    read(db, key)
+    assert access.is_open(db, key)
+    monkeypatch.setattr(licences, "_ask", down)
+    read(db, key)  # read already: nothing is asked
+    assert len(calls) == 1
+
+
+# --- the rule without a member ----------------------------------------------------
+
+
+def test_a_caller_that_names_no_member_reads_open_full_texts_only(db):
+    member = db.execute("INSERT INTO members (issuer, subject) VALUES ('i', 's') RETURNING id"
+                        ).fetchone()["id"]
+    keys = [items.insert(db, {"itemType": "journalArticle", "title": f"Paper {n}"}, "venue")
+            for n in range(2)]
+    for key in keys:
+        db.execute("UPDATE items SET has_fulltext = true WHERE key = %s", (key,))
+        db.execute("INSERT INTO passages (item, idx, part, text) VALUES (%s, 0, 'body', %s)",
+                   (key, "Echo chambers form when people only read like-minded news."))
+    access.record_licence(db, keys[0], "cc-by")
+    access.grant(db, keys[1], member, "upload")
+    embed_pending_passages(db, FakeEmbedder())
+    db.commit()
+
+    def found(reader):
+        reply = retrieval.search_passages(db, FakeEmbedder(), "echo chambers", member=reader)
+        db.commit()  # the reader is named for one transaction only
+        return sorted(p["item"] for p in reply["passages"])
+
+    assert found(None) == [keys[0]]
+    assert found(member) == sorted(keys)
+    assert found(None) == [keys[0]]  # the member named before does not linger
+    assert retrieval.item(db, keys[1])["fulltext"] == "closed"
+    assert retrieval.item(db, keys[1], member)["fulltext"] == "yours"
+
+
+# --- full texts held before the rule (migration 0014) -----------------------------
+
+
+def test_the_migration_credits_recorded_uploaders_and_seeded_full_texts(db):
+    from scriptorium_server import db as database
+
+    def member(name):
+        return db.execute("INSERT INTO members (issuer, subject) VALUES ('i', %s) RETURNING id",
+                          (name,)).fetchone()["id"]
+
+    ada, grace = member("ada"), member("grace")
+    uploaded = items.insert(db, {"itemType": "journalArticle", "title": "Uploaded by Ada"},
+                            "activity", grace)   # looked up by Grace, PDF from Ada
+    seeded = items.insert(db, {"itemType": "journalArticle", "title": "Seeded, PDF not arrived"},
+                          "pdf_upload", ada)
+    harvested = items.insert(db, {"itemType": "journalArticle", "title": "Harvested, text seeded"},
+                             "venue")
+    db.execute("UPDATE items SET has_fulltext = true")
+    db.execute("INSERT INTO files (sha256, item, bytes, uploaded_by) VALUES ('s1', %s, 1, %s)",
+               (uploaded, ada))
+    db.execute("INSERT INTO files (sha256, item, bytes) VALUES ('s2', %s, 1)", (harvested,))
+    sql = dict(database.migration_files())["0014_fulltext_access.sql"]
+    for statement in sql.split(";"):
+        if "INSERT INTO fulltext_access" in statement:
+            db.execute(statement)
+    rows = db.execute("SELECT item, member, how FROM fulltext_access ORDER BY how").fetchall()
+    assert [(r["item"], r["member"], r["how"]) for r in rows] == [
+        (seeded, ada, "seed"), (uploaded, ada, "upload")]  # Grace's lookup earns nothing

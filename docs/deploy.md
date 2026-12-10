@@ -170,6 +170,12 @@ A venue list is a CSV file with the columns `openalex_id`, `journal` (the venue'
 
 For a first harvest of many journals, `fetch` and `load` do the same in two steps, much faster: `fetch` saves every listed journal's papers to files without touching the database, and `load` admits them in bulk under the same rules (counts in `runs/load/`). `load --abstracts <file>` fills in abstracts found elsewhere for papers OpenAlex has none for; the file holds one `{"doi": ..., "abstract": ...}` object per line. Loaded items get their vectors from the worker, which needs a GPU for a harvest of this size (see [GPU](#gpu)).
 
+### Who may read a full text
+
+A full text (an item's passages and its PDF) is open to every member when its publication carries an open licence: a Creative Commons licence or a public-domain dedication, as OpenAlex records it for the publication's primary location. Every other full text is closed, including one whose licence OpenAlex does not name, one that is free to read without a licence, and one whose only licence is on another copy (a preprint of a published paper). A member reads a closed full text after uploading a PDF of that publication. When the full text is held already, the upload is checked against the publication like any other, is not stored again, and gives the member access. An item whose licence has not been read counts as closed.
+
+The harvest keeps each paper's licence as it admits the paper, and the full-text job asks OpenAlex for the licence of a publication that came from the registry when its first PDF arrives. `licences` covers items held before licences were kept: `licences --files <folder>` reads them from the files `fetch` wrote, and `licences --ask` asks OpenAlex for every item that still has none recorded (50 items to a request). The licence as read and the time it was read are kept per item (table `item_licences`), and each member's access to a closed full text with how it was earned (table `fulltext_access`).
+
 ### Weekly surveillance
 
 The weekly surveillance keeps the collection current. The worker starts it itself, on the day and hour the settings `surveillance.day` and `surveillance.hour` name (Monday 03:00 by default; `surveillance.day off` switches the schedule off), and writes the backup directly after it. A worker that was not running at that moment starts both when it comes up, if no more than twelve hours have passed. `surveil` runs a harvest by hand, at once, and an admin can start one from the admin menu.

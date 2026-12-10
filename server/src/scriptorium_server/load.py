@@ -30,7 +30,7 @@ from pathlib import Path
 
 import psycopg
 
-from scriptorium_server import intake, items
+from scriptorium_server import access, intake, items
 from scriptorium_server.citekeys import generate_citekey, unique_key
 from scriptorium_server.identity import creator_keys, normalise_title, own_identifiers
 from scriptorium_server.sources import openalex
@@ -155,7 +155,7 @@ class Loader:
             self.new_without_doi[title].append(authors)
         if any(i in self.held_ids for i in own) or title in self.held_titles:
             self.flush()
-            return self._one_by_one(record, work_id, venue)
+            return self._one_by_one(record, work_id, venue, openalex.licence(work))
         key = self._new_key()
         citation_key = unique_key(generate_citekey(record), self.citation_keys)
         self.citation_keys.add(citation_key)
@@ -163,7 +163,8 @@ class Loader:
         row = {**columns, "key": key, "citation_key": citation_key, "venue_id": venue["id"],
                "publisher": venue.get("publisher") or record.get("publisher"),
                "category": venue.get("category") or "Journals",
-               "provenance_kind": "venue", "openalex_id": work_id or None}
+               "provenance_kind": "venue", "openalex_id": work_id or None,
+               "licence": openalex.licence(work)}  # kept in item_licences, not in items
         for name in ("other_ids", "creators", "data"):
             row[name] = json.dumps(row[name].obj, ensure_ascii=False)
         creators = sorted({(key, name_key, position)
@@ -181,9 +182,10 @@ class Loader:
                 self.keys.add(key)
                 return key
 
-    def _one_by_one(self, record: dict, work_id: str, venue: dict) -> str:
+    def _one_by_one(self, record: dict, work_id: str, venue: dict,
+                    licence: str | None = access.NOT_READ) -> str:
         try:
-            outcome = intake.admit_record(self.conn, record, work_id, venue)
+            outcome = intake.admit_record(self.conn, record, work_id, venue, licence)
         except (ValueError, psycopg.Error):
             self.conn.rollback()
             return "failed"
@@ -214,6 +216,9 @@ class Loader:
                     for _, creators, *_ in waiting:
                         for creator in creators:
                             copy.write_row(creator)
+                with cursor.copy("COPY item_licences (item, licence) FROM STDIN") as copy:
+                    for row, *_ in waiting:
+                        copy.write_row((row["key"], row["licence"]))
             self.conn.commit()
             for *_, counts in waiting:
                 counts["new"] += 1
@@ -222,7 +227,7 @@ class Loader:
             for row, _, work_id, record, counts in waiting:
                 venue_row = {"id": row["venue_id"], "name": record["publicationTitle"],
                              "publisher": row["publisher"], "category": row["category"]}
-                counts[self._one_by_one(record, work_id, venue_row)] += 1
+                counts[self._one_by_one(record, work_id, venue_row, row["licence"])] += 1
 
 
 def load_files(conn: psycopg.Connection, venues: list[dict], files: Path, run_dir: Path, *,

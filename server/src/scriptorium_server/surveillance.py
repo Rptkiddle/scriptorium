@@ -197,7 +197,8 @@ def _settle(conn: psycopg.Connection, works: list[dict], by_source: dict[str, di
         elif reason is None:
             record = openalex.to_record(work, venue)
             try:
-                reason = intake.admit_record(conn, record, work_id, venue)
+                reason = intake.admit_record(conn, record, work_id, venue,
+                                             openalex.licence(work))
             except ValueError:  # a record without a title cannot be an item
                 conn.rollback()
                 reason = "no title"

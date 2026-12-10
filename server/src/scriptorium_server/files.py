@@ -16,7 +16,7 @@ from pathlib import Path
 
 import psycopg
 
-from scriptorium_server import jobs
+from scriptorium_server import access, jobs
 from scriptorium_server.filestore import FileStore
 from scriptorium_server.identity import classify
 
@@ -25,6 +25,10 @@ PDF_MAGIC = b"%PDF-"
 
 class NotHeld(LookupError):
     """No PDF is held for the item asked for."""
+
+
+class Closed(PermissionError):
+    """The item's PDF is held, and the member may not read its full text."""
 
 
 def receive(conn: psycopg.Connection, data: bytes, member: int, holding: Path,
@@ -63,9 +67,11 @@ def held(conn: psycopg.Connection) -> dict:
         for r in rows]}
 
 
-def held_file(conn: psycopg.Connection, key: str, store: FileStore) -> dict:
+def held_file(conn: psycopg.Connection, key: str, store: FileStore,
+              member: int | None = None) -> dict:
     """The held PDF of an item (key or citation key): {"key", "citation_key",
-    "path", "sha256", "bytes"}. NotHeld when there is none."""
+    "path", "sha256", "bytes"}. NotHeld when there is none; Closed when the
+    member may not read the item's full text (access.py)."""
     row = conn.execute(
         "SELECT i.key, i.citation_key, i.has_fulltext, f.sha256, f.bytes FROM items i"
         " LEFT JOIN files f ON f.item = i.key WHERE i.key = %(k)s OR i.citation_key = %(k)s"
@@ -76,6 +82,9 @@ def held_file(conn: psycopg.Connection, key: str, store: FileStore) -> dict:
         raise NotHeld(f"no PDF is held for {key}" + (
             " (its full text is held; the PDF itself has not been donated yet)"
             if row["has_fulltext"] else ""))
+    if not (access.is_open(conn, row["key"]) or access.granted(conn, row["key"], member)):
+        raise Closed(f"the PDF of {key} is held, and its publication carries no open licence:"
+                     " it is available to members who uploaded a PDF of it")
     path = store.path(row["sha256"])
     if not path.exists():
         raise NotHeld(f"the PDF of {key} is recorded but missing from the file store;"
