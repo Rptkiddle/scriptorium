@@ -126,6 +126,19 @@ def test_licences_are_read_from_the_fetched_files(db, venue, tmp_path):
     assert again["written"] == 0  # only what is still unread
 
 
+def test_a_preprint_servers_versioned_doi_names_the_same_preprint(db, tmp_path):
+    key = items.insert(db, {"itemType": "preprint", "title": "An OSF preprint",
+                            "repository": "PsyArXiv", "DOI": "10.31234/osf.io/u7wxf"}, "venue")
+    db.execute("UPDATE items SET openalex_id = 'W5' WHERE key = %s", (key,))
+    db.commit()
+    work = licensed({**WORK, "id": "https://openalex.org/W5", "type": "preprint",
+                     "doi": "https://doi.org/10.31234/osf.io/u7wxf_v1"}, "cc-by")
+    save(tmp_path / "fetched", "S1", [work])
+    result = licences.from_files(db, [tmp_path / "fetched"], report=lambda line: None)
+    assert result["written"] == 1 and result["another version"] == 0
+    assert licence_of(db, key=key) == "cc-by"
+
+
 def test_licences_are_asked_of_openalex_by_id_then_doi(db, monkeypatch):
     by_id = items.insert(db, {"itemType": "journalArticle", "title": "By its OpenAlex ID"}, "venue")
     by_doi = items.insert(db, {"itemType": "journalArticle", "title": "By its DOI",

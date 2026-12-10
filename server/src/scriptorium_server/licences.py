@@ -22,7 +22,7 @@ import psycopg
 import requests
 
 from scriptorium_server import access
-from scriptorium_server.identity import norm_doi
+from scriptorium_server.identity import classify
 from scriptorium_server.sources import openalex
 from scriptorium_server.sources.apis import OPENALEX, request_json
 
@@ -31,11 +31,22 @@ PER_REQUEST = 50  # identifiers in one request: a longer address can be refused
 _ARXIV_DOI = "10.48550/arxiv."
 
 
+def _doi_of(work: dict) -> str:
+    """A work's DOI as items hold DOIs: lower case, and without the version
+    a preprint server adds to it ("10.31234/osf.io/abcde_v1"); an arXiv
+    DOI in its unversioned form. "" when the work has none."""
+    kind, value = classify(work.get("doi") or "")
+    return value if kind == "doi" else _ARXIV_DOI + value if kind == "arxiv" else ""
+
+
+def _item_doi(item: dict) -> str:
+    return (item["doi"] or "").lower() or (
+        _ARXIV_DOI + item["arxiv_id"].lower() if item.get("arxiv_id") else "")
+
+
 def _own(work: dict, item: dict) -> bool:
     """Whether the work is the item's own publication, not another version."""
-    work_doi = norm_doi(work.get("doi") or "").lower()
-    item_doi = (item["doi"] or "").lower() or (
-        _ARXIV_DOI + item["arxiv_id"].lower() if item.get("arxiv_id") else "")
+    work_doi, item_doi = _doi_of(work), _item_doi(item)
     if work_doi and item_doi:
         return work_doi == item_doi
     return not (work.get("type") == "preprint" and item["type"] != "preprint")
@@ -122,8 +133,7 @@ def lookup(conn: psycopg.Connection, session: requests.Session, api_key: str = "
     counts: collections.Counter = collections.Counter()
     by_id, by_doi = {}, {}
     for item in items:
-        doi = (item["doi"] or "").lower() or (
-            _ARXIV_DOI + item["arxiv_id"].lower() if item.get("arxiv_id") else "")
+        doi = _item_doi(item)
         if item.get("openalex_id") and _safe(item["openalex_id"]):
             by_id[item["openalex_id"]] = item
         elif _safe(doi):
@@ -159,7 +169,7 @@ def lookup(conn: psycopg.Connection, session: requests.Session, api_key: str = "
                 report(f"{counts['asked']} asked, {counts['found']} found")
 
     take(by_id, "openalex", lambda w: (w.get("id") or "").rsplit("/", 1)[-1])
-    take(by_doi, "doi", lambda w: norm_doi(w.get("doi") or "").lower())
+    take(by_doi, "doi", _doi_of)
     if rows:
         _write(conn, rows)
     return {name: counts[name] for name in ("asked", "found", "another version", "not known",
