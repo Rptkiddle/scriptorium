@@ -425,7 +425,7 @@ def build(api: Callable[[], object]) -> FastMCP:
         Add ?identifier=<DOI or arXiv ID> to the address when the paper's
         identifier is known; without it the server reads it from the first
         page. Each reply names the upload; pdf_upload_progress shows what
-        became of it. A PDF is kept only if it matches a published work.
+        became of it. A PDF is used only if it matches a published work.
         If you cannot send files from where the member's PDFs are, say so:
         the member can upload them on Scriptorium's web page."""
         reply = await served(ctx, "POST", "/v1/upload/link", {"files": files})

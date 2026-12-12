@@ -142,6 +142,7 @@ Filters (find tools): author, year, venue, publisher, category, type, has full t
 ## 5. Users and data
 
 - An upload sends the PDF only. The uploader is noted per file. The full text of a publication with an open licence (Creative Commons or public domain, as OpenAlex records it for the primary location) is searchable for all members; any other full text only for members who uploaded a PDF of that publication.
+- `files.pdf_storage` (all, open, off) decides which PDFs are kept once their full text is made. A PDF that is not kept is deleted when its passages are stored; its MD5 is remembered, so the same file is recognised later. `scriptorium files discard` deletes held PDFs the setting does not keep.
 - A member is named by the login provider's identifier. No tool reply to another member names a member; admins see members by identifier.
 - Usage log: maximal. One entry per request of a member: time, duration, member, the request with all inputs (query text and filters included), the full reply or the error, the route, the agent app's name, the server's code version. A search's entry also holds each returned item's key, rank and score. A request without a valid login leaves no entry. Network addresses are not logged. Conversations between a member and their agent are not sent to the server.
 

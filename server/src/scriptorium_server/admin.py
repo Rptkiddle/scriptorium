@@ -29,11 +29,13 @@ venues_app = typer.Typer(no_args_is_help=True, help="The venues new items are ha
 jobs_app = typer.Typer(no_args_is_help=True, help="Background jobs and their failures.")
 settings_app = typer.Typer(no_args_is_help=True, help="The server's settings.")
 passages_app = typer.Typer(no_args_is_help=True, help="The passages of full texts.")
+files_app = typer.Typer(no_args_is_help=True, help="The PDFs held on the server.")
 app.add_typer(members_app, name="members")
 app.add_typer(venues_app, name="venues")
 app.add_typer(jobs_app, name="jobs")
 app.add_typer(settings_app, name="settings")
 app.add_typer(passages_app, name="passages")
+app.add_typer(files_app, name="files")
 
 ADAPTERS = subscriptions.ADAPTERS
 SCHEDULE_EVERY = 60.0  # seconds between the worker's looks at the weekly schedule
@@ -60,7 +62,9 @@ def job_handlers(current: settings.Settings) -> dict[str, jobs.Handler]:
     context: list[fulltext.Context] = []
 
     def run_fulltext(conn, job):
-        return fulltext.process(conn, job, worker_context(conn, current, context))
+        ctx = worker_context(conn, current, context)
+        ctx.pdf_storage = str(settings.load(current.path)["files.pdf_storage"])
+        return fulltext.process(conn, job, ctx)
 
     def run_backfill(conn, job):
         from scriptorium_server import intake
@@ -405,6 +409,29 @@ def passages_clean_stamps(
 
 
 # --- members -------------------------------------------------------------------
+
+
+@files_app.command("discard")
+def files_discard(
+    apply: Annotated[bool, typer.Option(help="Delete the PDFs; without it, only report.")] = False,
+) -> None:
+    """Delete the held PDFs that the setting files.pdf_storage does not keep
+    (all: none; open: those without an open licence; off: every one). Full
+    texts, passages and members' access stay. A deleted PDF cannot be
+    brought back except from a backup."""
+    from scriptorium_server import files
+    from scriptorium_server.filestore import FileStore
+
+    current = settings.load()
+    storage = str(current["files.pdf_storage"])
+    with connect() as conn:
+        counts = files.discard(conn, FileStore(_data(current)), storage, apply)
+    size = f"{counts['bytes'] / 1e9:.1f} GB"
+    typer.echo(f"files.pdf_storage is {storage}: {counts['held']} PDFs held; "
+               + (f"{counts['deleted']} deleted ({size})" if apply
+                  else f"{counts['discard']} would be deleted ({size}); run with --apply to delete")
+               + (f"; {counts['kept_without_fulltext']} kept because their item has no full text"
+                  if counts["kept_without_fulltext"] else "") + ".")
 
 
 @members_app.command("list")

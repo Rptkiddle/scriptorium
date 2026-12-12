@@ -39,4 +39,4 @@ Scriptorium works with any reference manager through `.bib` files. To bring your
 
 ### Donating PDFs
 
-Ask your agent to upload a PDF or a folder of PDFs. Scriptorium gives the agent an address that accepts a set number of files for half an hour, and the agent sends them there. Before a PDF is stored, highlights, notes and file metadata are removed, and it is kept only if it matches a published work. Its text then becomes searchable for all members. An agent that cannot send files from where your PDFs are will say so.
+Ask your agent to upload a PDF or a folder of PDFs. Scriptorium gives the agent an address that accepts a set number of files for half an hour, and the agent sends them there. A PDF is used only if it matches a published work. The server's settings decide whether the PDF itself is kept once its text is stored; one that is kept is stored without highlights, notes and file metadata. Its text then becomes searchable for all members. An agent that cannot send files from where your PDFs are will say so.

@@ -177,6 +177,7 @@ class Context:
     registry: Callable | None = None  # sources.crossref.fetch: (kind, value) -> (record, relation) | None
     batch_size: int = 32
     licence: Callable | None = None  # licences.reader(): (conn, item key) -> None
+    pdf_storage: str = "all"  # the setting files.pdf_storage: all | open | off
 
 
 def process(conn: psycopg.Connection, job, ctx: Context) -> str:
@@ -189,12 +190,17 @@ def process(conn: psycopg.Connection, job, ctx: Context) -> str:
     The item is found, or, for an identifier the collection does not hold,
     fetched from the registry and admitted (provenance "pdf_upload"). An item
     with a PDF already keeps it, and the upload is let go (_held_already).
-    The member whose PDF is stored may read the item's full text, whatever
-    its licence (access.py). The PDF the
-    seed import awaits for an item is stored without parsing. Otherwise
-    GROBID parses the PDF; the PDF must be the item's publication
-    (mismatch()); its passages replace the item's, the stripped PDF is
-    stored, and the passages get their vectors.
+    The member whose PDF made the full text may read it, whatever the
+    item's licence (access.py). The PDF awaited for an item (pending_files)
+    is stored without parsing. Otherwise GROBID parses the PDF; the PDF
+    must be the item's publication (mismatch()); its passages replace the
+    item's, the stripped PDF is stored, and the passages get their vectors.
+
+    The setting files.pdf_storage decides whether the PDF is kept (keeps()).
+    One that is not kept is deleted once its passages are stored, and its
+    MD5 is remembered in pending_files. An item that has its full text
+    then takes no further PDF: a later upload is let go like one for an
+    item whose PDF is held.
 
     A PDF that is not kept for good reason (not the publication, not
     readable, no identifier) raises Rejected and its file is deleted. When
@@ -274,6 +280,13 @@ def _parse(ctx: Context, key: str, path: Path, md5: str) -> bytes:
     return body
 
 
+def keeps(conn: psycopg.Connection, key: str, pdf_storage: str) -> bool:
+    """Whether the setting files.pdf_storage keeps the PDF of this item:
+    "all" every PDF, "open" those of publications with an open licence,
+    "off" none."""
+    return pdf_storage == "all" or (pdf_storage == "open" and access.is_open(conn, key))
+
+
 def _store_file(conn: psycopg.Connection, ctx: Context, path: Path, key: str, md5: str,
                 member: int | None) -> None:
     sha256, size = ctx.files.put(path)
@@ -284,16 +297,20 @@ def _store_file(conn: psycopg.Connection, ctx: Context, path: Path, key: str, md
 
 
 def _held_already(conn: psycopg.Connection, job, ctx: Context, path: Path, key: str, md5: str,
-                  tei_xml: bytes | None) -> str:
-    """An upload for an item whose PDF is held: the file is let go. Where
-    the item's full text is closed to the member, the upload earns access
-    to it, provided the file is the stored PDF as it was uploaded, or is
-    the item's publication by the check a first upload passes (mismatch())."""
-    let_go = f"already held: {key} has a PDF already; this one was let go"
+                  tei_xml: bytes | None, has_pdf: bool = True) -> str:
+    """An upload for an item whose PDF is held, or whose full text is held
+    and whose PDF would not be kept: the file is let go. Where the item's
+    full text is closed to the member, the upload earns access to it,
+    provided the file is the PDF the full text was made from (by its MD5),
+    or is the item's publication by the check a first upload passes
+    (mismatch())."""
+    has = "a PDF" if has_pdf else "its full text"
+    let_go = f"already held: {key} has {has} already; this one was let go"
     if job.member is None or access.is_open(conn, key) or access.granted(conn, key, job.member):
         return let_go
-    if not conn.execute("SELECT 1 FROM files WHERE item = %s AND source_md5 = %s",
-                        (key, md5)).fetchone():
+    if not conn.execute("SELECT 1 FROM files WHERE item = %(k)s AND source_md5 = %(m)s UNION ALL"
+                        " SELECT 1 FROM pending_files WHERE item = %(k)s AND md5 = %(m)s",
+                        {"k": key, "m": md5}).fetchone():
         tei_xml = tei_xml or _parse(ctx, key, path, md5)
         item = items.get(conn, key)
         if reason := mismatch(tei_xml, item["title"], item["creators"] or [], item["doi"] or ""):
@@ -323,6 +340,9 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
         ctx.licence(conn, key)
     if conn.execute("SELECT 1 FROM files WHERE item = %s", (key,)).fetchone():
         return _held_already(conn, job, ctx, path, key, md5, tei_xml)
+    keep = keeps(conn, key, ctx.pdf_storage)
+    if not keep and items.get(conn, key)["has_fulltext"]:
+        return _held_already(conn, job, ctx, path, key, md5, tei_xml, has_pdf=False)
     if conn.execute("SELECT 1 FROM pending_files WHERE item = %s AND md5 = %s",
                     (key, md5)).fetchone():
         _store_file(conn, ctx, path, key, md5, job.member)
@@ -338,7 +358,11 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
     except EmptyBody as exc:
         raise Rejected(f"{exc} (a scan, or a short item whose text GROBID reads as the"
                        " abstract)") from exc
-    _store_file(conn, ctx, path, key, md5, job.member)
+    if keep:
+        _store_file(conn, ctx, path, key, md5, job.member)
+    else:  # remembered by its MD5, so the same file is recognised later
+        conn.execute("INSERT INTO pending_files (md5, item) VALUES (%s, %s)"
+                     " ON CONFLICT DO NOTHING", (md5, key))
     access.grant(conn, key, job.member, "upload")
     conn.execute("DELETE FROM passages WHERE item = %s", (key,))
     with conn.cursor().copy("COPY passages (item, idx, part, pages, text, embed_text, artefact)"
@@ -351,4 +375,5 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
     conn.commit()
     if ctx.embedder is not None:  # the passages, and the item when the upload admitted it
         embed_pending(conn, ctx.embedder, ctx.batch_size)
-    return f"stored: {key}, {len(found)} passages from the donated PDF"
+    return (f"stored: {key}, {len(found)} passages from the donated PDF"
+            + ("" if keep else "; the PDF itself is not kept"))

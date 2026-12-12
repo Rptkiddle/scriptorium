@@ -134,6 +134,13 @@ SETTINGS: tuple[Setting, ...] = (
             "Whether the server hands held PDFs to members. Set to off where members may"
             " not receive them; full texts stay searchable. Takes effect at once.",
             lambda v: v in ("on", "off"), "on or off", effect=AT_ONCE),
+    Setting("files.pdf_storage", "all",
+            "Which uploaded PDFs the server keeps once their full text is made: all, open"
+            " (only those of publications with an open licence) or off (none). A PDF"
+            " that is not kept is deleted when its passages are stored; the full text"
+            " stays. Applies to PDFs processed from then on; `scriptorium files discard`"
+            " deletes the held PDFs the setting does not keep.",
+            lambda v: v in ("all", "open", "off"), "all, open or off", effect=AT_ONCE),
     Setting("files.pdf_upload", "on",
             "Whether the server accepts PDFs from members (donations). Takes effect at"
             " once.", lambda v: v in ("on", "off"), "on or off", effect=AT_ONCE),

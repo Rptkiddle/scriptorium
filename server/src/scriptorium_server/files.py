@@ -7,8 +7,10 @@ to the holding area under a name the server makes, a full-text job
 follows it with upload progress, which shows only their own uploads.
 
 "Held" means a PDF stored on the server (table `files`). An item can have
-full text without a held PDF (the seed import brings passages before
-their PDFs).
+full text without a held PDF: the seed import brings passages before
+their PDFs, and the setting files.pdf_storage decides which PDFs are kept
+once their full text is made. The MD5 of a PDF that is not held is
+remembered in `pending_files`, so the same file is recognised later.
 """
 
 import uuid
@@ -91,6 +93,40 @@ def held_file(conn: psycopg.Connection, key: str, store: FileStore,
                       " please tell the server's administrator")
     return {"key": row["key"], "citation_key": row["citation_key"], "path": path,
             "sha256": row["sha256"], "bytes": row["bytes"]}
+
+
+def discard(conn: psycopg.Connection, store: FileStore, pdf_storage: str,
+            apply: bool = False) -> dict:
+    """Delete the held PDFs the setting files.pdf_storage does not keep
+    (fulltext.keeps): {"held", "discard", "bytes", "kept_without_fulltext",
+    "deleted"}. Only the PDF goes: the item's passages, its parsed text and
+    members' access stay, and the PDF's MD5 is remembered in pending_files.
+    A PDF whose item has no full text is kept, since it is all there is of
+    it. Without `apply` nothing changes. Safe to run twice."""
+    from scriptorium_server.fulltext import keeps
+
+    rows = conn.execute(
+        "SELECT f.sha256, f.item, f.bytes, f.source_md5, i.has_fulltext FROM files f"
+        " JOIN items i ON i.key = f.item ORDER BY f.sha256").fetchall()
+    out = {"held": len(rows), "discard": 0, "bytes": 0, "kept_without_fulltext": 0, "deleted": 0}
+    for row in rows:
+        if keeps(conn, row["item"], pdf_storage):
+            continue
+        if not row["has_fulltext"]:
+            out["kept_without_fulltext"] += 1
+            continue
+        out["discard"] += 1
+        out["bytes"] += row["bytes"]
+        if not apply:
+            continue
+        if row["source_md5"]:
+            conn.execute("INSERT INTO pending_files (md5, item) VALUES (%s, %s)"
+                         " ON CONFLICT DO NOTHING", (row["source_md5"], row["item"]))
+        conn.execute("DELETE FROM files WHERE sha256 = %s", (row["sha256"],))
+        conn.commit()  # the record first: a file left behind is harmless, a record without one is not
+        store.path(row["sha256"]).unlink(missing_ok=True)
+        out["deleted"] += 1
+    return out
 
 
 def _state(row: dict) -> tuple[str, str | None]:

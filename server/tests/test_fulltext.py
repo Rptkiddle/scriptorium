@@ -387,3 +387,88 @@ def test_the_licence_is_read_when_a_pdf_arrives(db, ctx, pdf_upload):
 
     process(db, job({"file": str(pdf_upload()), "item": key}), ctx(licence=read))
     assert asked == [key] and access.is_open(db, key)
+
+
+def storing(context, value):
+    context.pdf_storage = value
+    return context
+
+
+def test_with_storage_off_the_full_text_is_made_and_the_pdf_is_not_kept(db, ctx, pdf_upload):
+    key, _ = collection.admit(db, RECORD, "venue")
+    ada = logins.member(db, "ada")
+    pdf = pdf_upload()
+    context = storing(ctx(), "off")
+    summary = process(db, job({"file": str(pdf), "item": key}, ada), context)
+    assert summary.endswith("the PDF itself is not kept") and not pdf.exists()
+    assert db.execute("SELECT count(*) AS n FROM files").fetchone()["n"] == 0
+    assert not list((context.files.dir).rglob("*.pdf"))
+    assert db.execute("SELECT count(*) AS n FROM passages WHERE item = %s", (key,)).fetchone()["n"]
+    assert db.execute("SELECT has_fulltext FROM items WHERE key = %s", (key,)).fetchone()["has_fulltext"]
+    assert access.granted(db, key, ada) and context.tei.path(key).exists()
+
+
+def test_with_storage_off_the_same_file_sent_again_earns_access_without_a_parse(db, ctx, pdf_upload):
+    key, _ = collection.admit(db, RECORD, "venue")
+    ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
+    first = pdf_upload()
+    data = first.read_bytes()
+    process(db, job({"file": str(first), "item": key}, ada), storing(ctx(), "off"))
+    again = pdf_upload("again.pdf")
+    again.write_bytes(data)
+    grobid = FakeTeiGrobid()
+    summary = process(db, job({"file": str(again), "item": key}, grace),
+                      storing(ctx(grobid=grobid), "off"))
+    assert summary.startswith("already held") and "can now read its full text" in summary
+    assert grobid.calls == [] and access.granted(db, key, grace) and not again.exists()
+    passages_before = db.execute("SELECT count(*) AS n FROM passages").fetchone()["n"]
+    wrong = FakeTeiGrobid(tei_of("A model of opinion dynamics", ["Smith"]))
+    other = pdf_upload("other.pdf")
+    other.write_bytes(data + b"\n% another copy\n")
+    carol = logins.member(db, "carol")
+    with pytest.raises(Rejected):
+        process(db, job({"file": str(other), "item": key}, carol), storing(ctx(grobid=wrong), "off"))
+    assert not access.granted(db, key, carol)
+    assert db.execute("SELECT count(*) AS n FROM passages").fetchone()["n"] == passages_before
+
+
+def test_storage_open_keeps_only_the_pdf_of_an_open_publication(db, ctx, pdf_upload):
+    closed, _ = collection.admit(db, RECORD, "venue")
+    opened, _ = collection.admit(db, {**RECORD, "DOI": "10.1000/open", "title": TITLE + " again"},
+                                 "venue")
+    access.record_licence(db, opened, "cc-by")
+    db.commit()
+    process(db, job({"file": str(pdf_upload("a.pdf")), "item": closed}), storing(ctx(), "open"))
+    grobid = FakeTeiGrobid(tei_of(TITLE + " again", ["Lovelace"], "10.1000/open"))
+    process(db, job({"file": str(pdf_upload("b.pdf")), "item": opened}),
+            storing(ctx(grobid=grobid), "open"))
+    assert [r["item"] for r in db.execute("SELECT item FROM files")] == [opened]
+    assert db.execute("SELECT count(*) AS n FROM items WHERE has_fulltext").fetchone()["n"] == 2
+
+
+def test_discard_deletes_the_held_pdfs_the_setting_does_not_keep(db, ctx, pdf_upload):
+    from scriptorium_server import files
+
+    key, _ = collection.admit(db, RECORD, "venue")
+    ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
+    first = pdf_upload()
+    data = first.read_bytes()
+    context = ctx()
+    process(db, job({"file": str(first), "item": key}, ada), context)
+    (stored,) = db.execute("SELECT sha256 FROM files").fetchall()
+    path = context.files.path(stored["sha256"])
+    assert files.discard(db, context.files, "all", apply=True)["deleted"] == 0
+    report = files.discard(db, context.files, "off")
+    assert report["discard"] == 1 and report["deleted"] == 0 and path.exists()
+    done = files.discard(db, context.files, "off", apply=True)
+    assert done["deleted"] == 1 and not path.exists()
+    assert db.execute("SELECT count(*) AS n FROM files").fetchone()["n"] == 0
+    assert db.execute("SELECT count(*) AS n FROM passages WHERE item = %s", (key,)).fetchone()["n"]
+    assert access.granted(db, key, ada)
+    assert files.discard(db, context.files, "off", apply=True)["held"] == 0
+    again = pdf_upload("again.pdf")  # the discarded file is still recognised by its MD5
+    again.write_bytes(data)
+    grobid = FakeTeiGrobid()
+    summary = process(db, job({"file": str(again), "item": key}, grace),
+                      storing(ctx(grobid=grobid), "off"))
+    assert "can now read its full text" in summary and grobid.calls == []
