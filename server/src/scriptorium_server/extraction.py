@@ -4,9 +4,9 @@ kept (tei.TeiStore), and the TEI is cut into passages (tei.passages).
 Reading a PDF with GROBID and cutting the TEI are separate steps, so
 passages can be cut again later from the stored TEI without GROBID.
 
-The full-text job (process) takes one uploaded PDF through these steps,
+The extraction job (process) takes one uploaded PDF through these steps,
 after checking that the PDF is the publication it is uploaded for
-(mismatch), and stores the stripped PDF (filestore.py).
+(mismatch), and stores the stripped PDF (reproduction_store.py).
 """
 
 import time
@@ -20,7 +20,7 @@ import psycopg
 
 from scriptorium_server import access, items
 from scriptorium_server.embedding import Embedder, embed_pending
-from scriptorium_server.filestore import FileStore, UnreadablePdf, digest, page_count
+from scriptorium_server.reproduction_store import ReproductionStore, UnreadablePdf, digest, page_count
 from scriptorium_server.grobid import Grobid
 from scriptorium_server.identity import classify, norm_doi, normalise_title
 from scriptorium_server.tei import T, EmptyBody, Passage, TeiStore, _outside, passages
@@ -160,7 +160,7 @@ def mismatch(tei_xml: bytes, title: str, creators: list[dict], doi: str = "") ->
     return f"the PDF's title ({header(tei_xml)['title']!r}) is not the item's ({title!r})"
 
 
-# --- the full-text job: one uploaded PDF ----------------------------------------
+# --- the extraction job: one uploaded PDF ----------------------------------------
 
 
 class Rejected(ValueError):
@@ -169,20 +169,20 @@ class Rejected(ValueError):
 
 @dataclass
 class Context:
-    """What the full-text job works with."""
+    """What the extraction job works with."""
     grobid: Grobid
     tei: TeiStore
-    files: FileStore
+    reproductions: ReproductionStore
     embedder: Embedder | None = None
     registry: Callable | None = None  # sources.crossref.fetch: (kind, value) -> (record, relation) | None
     batch_size: int = 32
     licence: Callable | None = None  # licences.reader(): (conn, item key) -> None
-    pdf_storage: str = "all"  # the setting files.pdf_storage: all | open | off
+    storage: str = "all"  # the setting reproductions.storage: all | open | off
     max_pages: int | None = None  # the setting limits.upload_pages; None: no limit
 
 
 def process(conn: psycopg.Connection, job, ctx: Context) -> str:
-    """The job for one uploaded PDF (jobs of kind "fulltext"). The payload
+    """The job for one uploaded PDF (jobs of kind "extraction"). The payload
     holds "file" (the PDF in the holding area) and the publication it is
     for: "item" (an item key) or "identifier" (a DOI or arXiv ID); with
     neither, the DOI or arXiv ID GROBID reads from the PDF's first page is
@@ -191,8 +191,8 @@ def process(conn: psycopg.Connection, job, ctx: Context) -> str:
     The item is found, or, for an identifier the collection does not hold,
     fetched from the registry and admitted (provenance "pdf_upload"). An item
     with a PDF already keeps it, and the upload is let go (_held_already).
-    The member whose PDF made the full text may read it, whatever the
-    item's licence (access.py). The PDF awaited for an item (pending_files)
+    The member whose PDF made the extractions may read them, whatever the
+    item's licence (access.py). The PDF awaited for an item (reproduction_fingerprints)
     is stored without parsing. Otherwise GROBID parses the PDF; the PDF
     must be the item's publication (mismatch()); its passages replace the
     item's, the stripped PDF is stored, and the passages get their vectors.
@@ -201,9 +201,9 @@ def process(conn: psycopg.Connection, job, ctx: Context) -> str:
     not read (Rejected). The publication an identifier names is admitted
     all the same; a PDF without one is counted before GROBID sees it.
 
-    The setting files.pdf_storage decides whether the PDF is kept (keeps()).
+    The setting reproductions.storage decides whether the PDF is kept (keeps()).
     One that is not kept is deleted once its passages are stored, and its
-    MD5 is remembered in pending_files. An item that has its full text
+    MD5 is remembered in reproduction_fingerprints. An item that has its extractions
     then takes no further PDF: a later upload is let go like one for an
     item whose PDF is held.
 
@@ -291,36 +291,36 @@ def _parse(ctx: Context, key: str, path: Path, md5: str) -> bytes:
     return body
 
 
-def keeps(conn: psycopg.Connection, key: str, pdf_storage: str) -> bool:
-    """Whether the setting files.pdf_storage keeps the PDF of this item:
+def keeps(conn: psycopg.Connection, key: str, storage: str) -> bool:
+    """Whether the setting reproductions.storage keeps the PDF of this item:
     "all" every PDF, "open" those of publications with an open licence,
     "off" none."""
-    return pdf_storage == "all" or (pdf_storage == "open" and access.is_open(conn, key))
+    return storage == "all" or (storage == "open" and access.is_open(conn, key))
 
 
 def _store_file(conn: psycopg.Connection, ctx: Context, path: Path, key: str, md5: str,
                 member: int | None) -> None:
-    sha256, size = ctx.files.put(path)
-    conn.execute("INSERT INTO files (sha256, item, bytes, uploaded_by, source_md5)"
+    sha256, size = ctx.reproductions.put(path)
+    conn.execute("INSERT INTO reproductions (sha256, item, bytes, uploaded_by, source_md5)"
                  " VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
                  (sha256, key, size, member, md5))
-    conn.execute("DELETE FROM pending_files WHERE item = %s", (key,))
+    conn.execute("DELETE FROM reproduction_fingerprints WHERE item = %s", (key,))
 
 
 def _held_already(conn: psycopg.Connection, job, ctx: Context, path: Path, key: str, md5: str,
                   tei_xml: bytes | None, has_pdf: bool = True) -> str:
-    """An upload for an item whose PDF is held, or whose full text is held
+    """An upload for an item whose PDF is held, or whose extractions are held
     and whose PDF would not be kept: the file is let go. Where the item's
-    full text is closed to the member, the upload earns access to it,
-    provided the file is the PDF the full text was made from (by its MD5),
+    extractions are closed to the member, the upload earns access to it,
+    provided the file is the PDF the extractions were made from (by its MD5),
     or is the item's publication by the check a first upload passes
     (mismatch())."""
-    has = "a PDF" if has_pdf else "its full text"
+    has = "a PDF" if has_pdf else "its extractions"
     let_go = f"already held: {key} has {has} already; this one was let go"
     if job.member is None or access.is_open(conn, key) or access.granted(conn, key, job.member):
         return let_go
-    if not conn.execute("SELECT 1 FROM files WHERE item = %(k)s AND source_md5 = %(m)s UNION ALL"
-                        " SELECT 1 FROM pending_files WHERE item = %(k)s AND md5 = %(m)s",
+    if not conn.execute("SELECT 1 FROM reproductions WHERE item = %(k)s AND source_md5 = %(m)s UNION ALL"
+                        " SELECT 1 FROM reproduction_fingerprints WHERE item = %(k)s AND md5 = %(m)s",
                         {"k": key, "m": md5}).fetchone():
         tei_xml = tei_xml or _parse(ctx, key, path, md5)
         item = items.get(conn, key)
@@ -328,13 +328,13 @@ def _held_already(conn: psycopg.Connection, job, ctx: Context, path: Path, key: 
             raise Rejected(reason)
     access.grant(conn, key, job.member, "repeat upload")
     conn.commit()
-    return let_go + ", and you can now read its full text"
+    return let_go + ", and you can now read its extractions"
 
 
 def _check_pages(path: Path, most: int | None) -> None:
     if most is not None and (pages := page_count(path)) > most:
         raise Rejected(f"the PDF has {pages} pages; this server reads PDFs of at most {most}"
-                       " pages, so no full text was made from it")
+                       " pages, so no extractions were made from it")
 
 
 def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
@@ -356,19 +356,19 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
     if job.id is not None:  # the member's progress names the item the PDF went to
         conn.execute("UPDATE jobs SET payload = payload || jsonb_build_object('resolved', %s::text)"
                      " WHERE id = %s", (key, job.id))
-    if ctx.licence is not None:  # whether the full text is open to all: asked once per item
+    if ctx.licence is not None:  # whether the extractions are open to all: asked once per item
         ctx.licence(conn, key)
-    if conn.execute("SELECT 1 FROM files WHERE item = %s", (key,)).fetchone():
+    if conn.execute("SELECT 1 FROM reproductions WHERE item = %s", (key,)).fetchone():
         return _held_already(conn, job, ctx, path, key, md5, tei_xml)
-    keep = keeps(conn, key, ctx.pdf_storage)
-    if not keep and items.get(conn, key)["has_fulltext"]:
+    keep = keeps(conn, key, ctx.storage)
+    if not keep and items.get(conn, key)["has_extractions"]:
         return _held_already(conn, job, ctx, path, key, md5, tei_xml, has_pdf=False)
-    if conn.execute("SELECT 1 FROM pending_files WHERE item = %s AND md5 = %s",
+    if conn.execute("SELECT 1 FROM reproduction_fingerprints WHERE item = %s AND md5 = %s",
                     (key, md5)).fetchone():
         _store_file(conn, ctx, path, key, md5, job.member)
         access.grant(conn, key, job.member, "upload")
         conn.commit()
-        return f"stored: {key}, the PDF its full text was made from"
+        return f"stored: {key}, the PDF its extractions were made from"
     tei_xml = tei_xml or _parse(ctx, key, path, md5)
     item = items.get(conn, key)
     if reason := mismatch(tei_xml, item["title"], item["creators"] or [], item["doi"] or ""):
@@ -381,7 +381,7 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
     if keep:
         _store_file(conn, ctx, path, key, md5, job.member)
     else:  # remembered by its MD5, so the same file is recognised later
-        conn.execute("INSERT INTO pending_files (md5, item) VALUES (%s, %s)"
+        conn.execute("INSERT INTO reproduction_fingerprints (md5, item) VALUES (%s, %s)"
                      " ON CONFLICT DO NOTHING", (md5, key))
     access.grant(conn, key, job.member, "upload")
     conn.execute("DELETE FROM passages WHERE item = %s", (key,))
@@ -390,7 +390,7 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
         for idx, p in enumerate(found):
             copy.write_row((key, idx, p.part, p.pages, p.text,
                             p.embed_text if p.embed_text != p.text else None, p.artefact))
-    conn.execute("UPDATE items SET has_fulltext = true WHERE key = %s", (key,))
+    conn.execute("UPDATE items SET has_extractions = true WHERE key = %s", (key,))
     ctx.tei.put(key, path.name, md5, ctx.grobid.version(), 200, 0.0, tei=tei_xml)
     conn.commit()
     if ctx.embedder is not None:  # the passages, and the item when the upload admitted it

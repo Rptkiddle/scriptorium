@@ -142,7 +142,7 @@ def test_pdfs_are_sent_to_an_address_that_acts_for_the_member_and_runs_out(world
     mine = world.ada.get("/v1/pdf_uploads").json()
     assert mine["total"] == 1 and world.grace.get("/v1/pdf_uploads").json()["total"] == 0
     logged = world.db.execute("SELECT request, status, inputs FROM usage_log"
-                              " WHERE request = 'files/pdf_upload' ORDER BY id").fetchall()
+                              " WHERE request = 'reproductions/pdf_upload' ORDER BY id").fetchall()
     assert [r["status"] for r in logged] == [200, 400]
     assert logged[0]["inputs"]["bytes"] == len(PDF) and "/upload/" not in str(logged)
 
@@ -154,5 +154,5 @@ def test_uploads_stop_at_the_daily_number_and_when_switched_off(world):
     assert world.anyone.post(asked["address"].removeprefix(ADDRESS), content=PDF).status_code == 200
     refused = world.ada.post("/v1/upload/link", json={})
     assert refused.status_code == 429 and "a day" in refused.json()["error"]
-    settings.set_value("files.pdf_upload", "off", world.path)
+    settings.set_value("reproductions.upload", "off", world.path)
     assert world.grace.post("/v1/upload/link", json={}).status_code == 403

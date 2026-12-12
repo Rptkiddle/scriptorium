@@ -20,7 +20,7 @@ def job_row(db, job_id):
 
 
 def test_claim_gives_each_job_once(db, empty_schema, tmp_path):
-    ids = [enqueue(db, "fulltext", {"n": n}) for n in range(20)]
+    ids = [enqueue(db, "extraction", {"n": n}) for n in range(20)]
     db.commit()
     claimed: list[int] = []
 
@@ -40,11 +40,11 @@ def test_claim_gives_each_job_once(db, empty_schema, tmp_path):
 
 def test_jobs_run_oldest_first_with_their_payload_and_run_folder(db, tmp_path):
     member = logins.member(db, "m")
-    first = enqueue(db, "fulltext", {"file": "a.pdf"}, member)
+    first = enqueue(db, "extraction", {"file": "a.pdf"}, member)
     enqueue(db, "intake", {})
     job = claim(db, tmp_path)
-    assert (job.id, job.kind, job.payload, job.member) == (first, "fulltext", {"file": "a.pdf"}, member)
-    assert job.run_dir.parent == tmp_path / "fulltext" and job.run_dir.name.endswith(f"-job-{first}")
+    assert (job.id, job.kind, job.payload, job.member) == (first, "extraction", {"file": "a.pdf"}, member)
+    assert job.run_dir.parent == tmp_path / "extraction" and job.run_dir.name.endswith(f"-job-{first}")
     assert (job.run_dir / "work").is_dir()
     row = job_row(db, first)
     assert row["status"] == "running" and row["run_dir"] == str(job.run_dir) and row["started_at"]
@@ -57,17 +57,17 @@ def test_jobs_run_oldest_first_with_their_payload_and_run_folder(db, tmp_path):
 
 def test_unfinished_job_runs_again_after_restart(db, tmp_path):
     """Review focus 3: the worker stops mid-job."""
-    job_id = enqueue(db, "fulltext", {"file": "a.pdf"})
+    job_id = enqueue(db, "extraction", {"file": "a.pdf"})
     interrupted = claim(db, tmp_path)  # the worker took it, then stopped
     assert job_row(db, job_id)["status"] == "running"
 
     runs: list[int] = []
-    assert run_worker(db, tmp_path, {"fulltext": lambda conn, job: runs.append(job.id)},
+    assert run_worker(db, tmp_path, {"extraction": lambda conn, job: runs.append(job.id)},
                       until_idle=True) == 1
     assert runs == [job_id]  # once
     row = job_row(db, job_id)
     assert row["status"] == "done" and row["run_dir"] != str(interrupted.run_dir)
-    assert read_manifest(tmp_path / "fulltext" / row["run_dir"].rsplit("/", 1)[1])["status"] == "ok"
+    assert read_manifest(tmp_path / "extraction" / row["run_dir"].rsplit("/", 1)[1])["status"] == "ok"
     old = read_manifest(interrupted.run_dir)
     assert (old["status"], old["summary"]) == ("failed", "the worker stopped during this run")
     assert requeue_unfinished(db) == 0  # a finished job is not run again
@@ -80,16 +80,16 @@ def test_failed_job_keeps_its_error_and_run_folder(db, tmp_path):
         conn.execute("INSERT INTO meta (name, value) VALUES ('half', 'done')")
         raise ValueError("the PDF is not the paper it claims to be")
 
-    failed = enqueue(db, "fulltext", {})
-    later = enqueue(db, "fulltext", {})
+    failed = enqueue(db, "extraction", {})
+    later = enqueue(db, "extraction", {})
     ran: list[int] = []
-    handlers = {"fulltext": lambda conn, job: handler(conn, job) if job.id == failed
+    handlers = {"extraction": lambda conn, job: handler(conn, job) if job.id == failed
                 else ran.append(job.id)}
     assert run_worker(db, tmp_path, handlers, until_idle=True) == 2
     row = job_row(db, failed)
     assert row["status"] == "failed"
     assert row["error"] == "ValueError: the PDF is not the paper it claims to be"
-    run_dir = tmp_path / "fulltext" / row["run_dir"].rsplit("/", 1)[1]
+    run_dir = tmp_path / "extraction" / row["run_dir"].rsplit("/", 1)[1]
     assert (run_dir / "work" / "notes.txt").read_text() == "got this far"
     assert read_manifest(run_dir)["status"] == "failed"
     assert db.execute("SELECT count(*) AS n FROM meta").fetchone()["n"] == 0  # its writes undone

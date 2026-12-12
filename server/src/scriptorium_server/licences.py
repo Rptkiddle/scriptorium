@@ -5,7 +5,7 @@ Every item's licence is read, whatever brought the item in. The
 surveillance keeps each work's licence as it admits the work. This module
 covers the rest: the worker asks OpenAlex for every item that has no
 reading yet (read_pending: items a lookup, a .bib import or an upload
-brought in), the full-text job asks at once for the item of an uploaded
+brought in), the extraction job asks at once for the item of an uploaded
 PDF, and items held before licences were kept are read from the fetched
 files or by asking OpenAlex. An item OpenAlex does not know, or one with
 no identifier to ask by, is recorded as read without a licence, which
@@ -212,7 +212,7 @@ def read_pending(conn: psycopg.Connection, session: requests.Session, api_key: s
 
 
 def reader(session: requests.Session, api_key: str = "") -> Callable[[psycopg.Connection, str], None]:
-    """For the full-text job: a function that reads one item's licence from
+    """For the extraction job: a function that reads one item's licence from
     OpenAlex when none is recorded. When OpenAlex cannot be reached the
     item stays unread, which counts as closed; `licences` on the host
     reads it later."""

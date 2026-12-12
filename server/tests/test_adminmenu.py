@@ -202,7 +202,7 @@ def test_runs_are_listed_and_started_as_jobs(world):
 
 def test_jobs_are_listed_shown_and_a_failed_one_is_retried(world):
     grace = world.db.execute("SELECT id FROM members WHERE subject = 'grace'").fetchone()["id"]
-    ids = [jobs.enqueue(world.db, "fulltext", {"identifier": f"10.1/{n}"}, grace) for n in range(3)]
+    ids = [jobs.enqueue(world.db, "extraction", {"identifier": f"10.1/{n}"}, grace) for n in range(3)]
     world.db.execute("UPDATE jobs SET status = 'failed', error = %s WHERE id = %s",
                      ("GrobidUnavailable: no answer\nmore", ids[0]))
     world.db.execute("UPDATE jobs SET status = 'failed', error = %s WHERE id = %s",

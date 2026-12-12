@@ -28,14 +28,14 @@ members_app = typer.Typer(no_args_is_help=True, help="Members: list, make an adm
 venues_app = typer.Typer(no_args_is_help=True, help="The venues new items are surveilled from.")
 jobs_app = typer.Typer(no_args_is_help=True, help="Background jobs and their failures.")
 settings_app = typer.Typer(no_args_is_help=True, help="The server's settings.")
-passages_app = typer.Typer(no_args_is_help=True, help="The passages of full texts.")
-files_app = typer.Typer(no_args_is_help=True, help="The PDFs held on the server.")
+passages_app = typer.Typer(no_args_is_help=True, help="The passages of extractions.")
+reproductions_app = typer.Typer(no_args_is_help=True, help="The reproductions (PDFs) held on the server.")
 app.add_typer(members_app, name="members")
 app.add_typer(venues_app, name="venues")
 app.add_typer(jobs_app, name="jobs")
 app.add_typer(settings_app, name="settings")
 app.add_typer(passages_app, name="passages")
-app.add_typer(files_app, name="files")
+app.add_typer(reproductions_app, name="reproductions")
 
 ADAPTERS = subscriptions.ADAPTERS
 SCHEDULE_EVERY = 60.0  # seconds between the worker's looks at the weekly schedule
@@ -56,19 +56,19 @@ def _data(current: settings.Settings) -> Path:
 def job_handlers(current: settings.Settings) -> dict[str, jobs.Handler]:
     """The handler for each kind of job the worker runs. Nothing heavy
     happens here: GROBID is asked and the model loaded at the first job."""
-    from scriptorium_server import fulltext
+    from scriptorium_server import extraction
     from scriptorium_server.sources import apis
 
     sources = current.section("sources")
     apis.configure(str(sources["contact_email"]), str(sources["s2_api_key"]))
-    context: list[fulltext.Context] = []
+    context: list[extraction.Context] = []
 
-    def run_fulltext(conn, job):
+    def run_extraction(conn, job):
         ctx = worker_context(conn, current, context)
         now = settings.load(current.path)
-        ctx.pdf_storage = str(now["files.pdf_storage"])
+        ctx.storage = str(now["reproductions.storage"])
         ctx.max_pages = int(now["limits.upload_pages"])
-        return fulltext.process(conn, job, ctx)
+        return extraction.process(conn, job, ctx)
 
     def run_backfill(conn, job):
         from scriptorium_server import intake
@@ -104,7 +104,7 @@ def job_handlers(current: settings.Settings) -> dict[str, jobs.Handler]:
                                 int(now["backup.days_kept"]))
         return backups.summary_line(result)
 
-    return {"fulltext": run_fulltext, "backfill": run_backfill,
+    return {"extraction": run_extraction, "backfill": run_backfill,
             "surveillance": run_surveillance, "backup": run_backup}
 
 
@@ -139,20 +139,20 @@ def surveillance_run(conn, current: settings.Settings, run_dir: Path, *, dry_run
 
 
 def worker_context(conn, current: settings.Settings, made: list):
-    """The full-text job's context, made once (the embedder must be the
+    """The extraction job's context, made once (the embedder must be the
     collection's model revision, which the database records)."""
-    from scriptorium_server import fulltext
+    from scriptorium_server import extraction
     from scriptorium_server.embedding import RealEmbedder
-    from scriptorium_server.filestore import FileStore
+    from scriptorium_server.reproduction_store import ReproductionStore
     from scriptorium_server import licences
     from scriptorium_server.grobid import Grobid
     from scriptorium_server.sources import apis, crossref
     from scriptorium_server.tei import TeiStore
 
     if not made:
-        made.append(fulltext.Context(
+        made.append(extraction.Context(
             grobid=Grobid(str(current["grobid.address"])), tei=TeiStore(_data(current) / "tei"),
-            files=FileStore(_data(current)),
+            reproductions=ReproductionStore(_data(current)),
             embedder=RealEmbedder(revision=embedding.stored_revision(conn) or None),
             registry=_registry(current), batch_size=int(current["embedding.batch_size"]),
             licence=licences.reader(apis.http_session("licence"), _openalex_key(current))))
@@ -177,6 +177,10 @@ def _openalex_key(current: settings.Settings) -> str:
 
 def connect() -> psycopg.Connection:
     return db.connect()
+
+
+# The licences that count as open are the setting licences.open, read when asked.
+access.configure(lambda: settings.open_licences(settings.load()))
 
 
 def _fail(message: str) -> None:
@@ -362,13 +366,13 @@ def seed_files(
     """Store the PDFs the seed import awaits (recognised by content), with
     annotations and file metadata removed. Other files are left alone.
     Can be stopped and run again."""
-    from scriptorium_server.filestore import FileStore
+    from scriptorium_server.reproduction_store import ReproductionStore
 
     current = settings.load()
     if not folder.is_dir():
         _fail(f"{folder} is not a folder")
     with connect() as conn:
-        counts = seeding.seed_files(conn, folder, FileStore(_data(current)), _data(current) / "runs")
+        counts = seeding.seed_files(conn, folder, ReproductionStore(_data(current)), _data(current) / "runs")
     typer.echo(seeding.files_summary(counts) + ".")
     for line in counts["unreadable"]:
         typer.echo(f"unreadable: {line}")
@@ -447,27 +451,27 @@ def passages_clean_stamps(
 # --- members -------------------------------------------------------------------
 
 
-@files_app.command("discard")
-def files_discard(
+@reproductions_app.command("discard")
+def reproductions_discard(
     apply: Annotated[bool, typer.Option(help="Delete the PDFs; without it, only report.")] = False,
 ) -> None:
-    """Delete the held PDFs that the setting files.pdf_storage does not keep
+    """Delete the held PDFs that the setting reproductions.storage does not keep
     (all: none; open: those without an open licence; off: every one). Full
     texts, passages and members' access stay. A deleted PDF cannot be
     brought back except from a backup."""
-    from scriptorium_server import files
-    from scriptorium_server.filestore import FileStore
+    from scriptorium_server import reproductions
+    from scriptorium_server.reproduction_store import ReproductionStore
 
     current = settings.load()
-    storage = str(current["files.pdf_storage"])
+    storage = str(current["reproductions.storage"])
     with connect() as conn:
-        counts = files.discard(conn, FileStore(_data(current)), storage, apply)
+        counts = reproductions.discard(conn, ReproductionStore(_data(current)), storage, apply)
     size = f"{counts['bytes'] / 1e9:.1f} GB"
-    typer.echo(f"files.pdf_storage is {storage}: {counts['held']} PDFs held; "
+    typer.echo(f"reproductions.storage is {storage}: {counts['held']} PDFs held; "
                + (f"{counts['deleted']} deleted ({size})" if apply
                   else f"{counts['discard']} would be deleted ({size}); run with --apply to delete")
-               + (f"; {counts['kept_without_fulltext']} kept because their item has no full text"
-                  if counts["kept_without_fulltext"] else "") + ".")
+               + (f"; {counts['kept_without_extractions']} kept because their item has no extractions"
+                  if counts["kept_without_extractions"] else "") + ".")
 
 
 @members_app.command("list")
@@ -722,7 +726,7 @@ def licences(
             typer.echo("from OpenAlex: " + ", ".join(f"{v} {k}" for k, v in result.items()))
         row = conn.execute(
             "SELECT count(*) AS read, count(*) FILTER (WHERE licence = ANY(%s)) AS open"
-            " FROM item_licences", (list(access.OPEN_LICENCES),)).fetchone()
+            " FROM item_licences", (list(access.open_licences()),)).fetchone()
     typer.echo(f"{row['read']} items have a licence reading; {row['open']} carry an open licence")
 
 

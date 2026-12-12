@@ -166,7 +166,7 @@
     <p>Scriptorium is a shared literature collection for the 
       <a href="https://societal-analytics.nl">Societal Analytics Lab</a>. It holds the
       publications of the journals, proceedings and preprint servers we follow, with their
-      abstracts, and the full text of many of them. Members' agents search it to find,
+      abstracts, and the extractions of many of them. Members' agents search it to find,
       read and cite literature.</p>
 
     <div class="signin" id="signin">
@@ -223,7 +223,7 @@
             <input id="year-from" class="year" type="number" inputmode="numeric" placeholder="from" aria-label="From year">
             <span class="muted">–</span>
             <input id="year-to" class="year" type="number" inputmode="numeric" placeholder="to" aria-label="To year">
-            <label class="check"><input id="fulltext" type="checkbox"> with full text only</label>
+            <label class="check"><input id="extractions" type="checkbox"> with extractions only</label>
             <button type="button" class="linkbutton small" id="clear">Clear search and filters</button>
           </div>
         </div>
@@ -313,7 +313,7 @@
     state.venues = query.getAll("venue");
     state.from = query.get("from") || "";
     state.to = query.get("to") || "";
-    state.fulltext = query.get("fulltext") === "1";
+    state.extractions = query.get("extractions") === "1";
     state.order = query.get("order") || "year";
     state.offset = Math.max(0, parseInt(query.get("offset") || "0", 10) || 0);
   }
@@ -325,7 +325,7 @@
     for (const v of state.venues) query.append("venue", v);
     if (state.from) query.set("from", state.from);
     if (state.to) query.set("to", state.to);
-    if (state.fulltext) query.set("fulltext", "1");
+    if (state.extractions) query.set("extractions", "1");
     if (state.order !== "year") query.set("order", state.order);
     if (state.offset) query.set("offset", state.offset);
     const text = query.toString();
@@ -340,7 +340,7 @@
     const from = parseInt(state.from, 10), to = parseInt(state.to, 10);
     if (from) f.year_from = from;
     if (to) f.year_to = to;
-    if (state.fulltext) f.has_fulltext = true;
+    if (state.extractions) f.has_extractions = true;
     return f;
   }
 
@@ -349,7 +349,7 @@
     $("q-in").value = state.in;
     $("year-from").value = state.from;
     $("year-to").value = state.to;
-    $("fulltext").checked = state.fulltext;
+    $("extractions").checked = state.extractions;
     $("order").value = state.order;
     const chip = (label, remove) => el("span", { className: "chip" }, label,
       el("button", { type: "button", "aria-label": "Remove " + label, on: { click: remove } }, "×"));
@@ -453,7 +453,7 @@
   function articleRow(item) {
     const li = el("li");
     const meta = [authors(item.authors), item.year, item.venue,
-                  item.has_fulltext && "full text"].filter(Boolean).join(" · ");
+                  item.has_extractions && "extractions"].filter(Boolean).join(" · ");
     li.append(
       el("button", { type: "button", className: "title", "aria-expanded": "false",
                      on: { click: (e) => toggleDetail(li, item.key, e.currentTarget) } }, item.title),
@@ -475,7 +475,7 @@
       item.doi && el("a", { href: "https://doi.org/" + item.doi, target: "_blank", rel: "noopener" }, "doi:" + item.doi),
       item.arxiv_id && el("a", { href: "https://arxiv.org/abs/" + item.arxiv_id, target: "_blank", rel: "noopener" }, "arXiv:" + item.arxiv_id),
       el("button", { type: "button", className: "linkbutton", on: { click: () => copyBibtex(item, box, status) } }, "Copy BibTeX"),
-      item.pdf_held && el("button", { type: "button", className: "linkbutton", on: { click: () => downloadPdf(item, status) } }, "Download PDF"),
+      item.reproduction_held && el("button", { type: "button", className: "linkbutton", on: { click: () => downloadPdf(item, status) } }, "Download PDF"),
       status,
     ];
     box.replaceChildren(
@@ -500,7 +500,7 @@
   async function downloadPdf(item, status) {
     status.textContent = "Downloading…";
     try {
-      const reply = await api("/v1/files/" + encodeURIComponent(item.key), undefined, true);
+      const reply = await api("/v1/reproductions/" + encodeURIComponent(item.key), undefined, true);
       const url = URL.createObjectURL(await reply.blob());
       el("a", { href: url, download: (item.citation_key || item.key) + ".pdf" }).click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -611,7 +611,7 @@
       changed();
     });
   }
-  $("fulltext").addEventListener("change", () => { state.fulltext = $("fulltext").checked; changed(); });
+  $("extractions").addEventListener("change", () => { state.extractions = $("extractions").checked; changed(); });
   $("order").addEventListener("change", () => { state.order = $("order").value; changed(); });
   $("clear").addEventListener("click", () => {
     Object.assign(state, { q: "", in: "all", venues: [], from: "", to: "",

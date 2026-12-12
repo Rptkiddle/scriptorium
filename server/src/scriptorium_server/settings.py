@@ -26,6 +26,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from scriptorium_server.access import OPEN_LICENCES
 from scriptorium_server.sources.crossref import ADMISSIBLE, DEFAULT_ADMITTED
 
 DEFAULT_PATH = Path("/etc/scriptorium/settings.toml")
@@ -66,6 +67,11 @@ def admitted_types(current: "Settings") -> tuple[str, ...]:
     return _types(current["collection.admitted_types"])
 
 
+def open_licences(current: "Settings") -> tuple[str, ...]:
+    """The licences that count as open (licences.open)."""
+    return _types(current["licences.open"])
+
+
 def _between(low: int, high: int) -> Callable[[int], bool]:
     return lambda value: low <= value <= high
 
@@ -86,7 +92,7 @@ SETTINGS: tuple[Setting, ...] = (
             lambda v: v.startswith(("postgresql://", "postgres://")),
             "an address starting with postgresql://", host=True),
     Setting("data.folder", "/srv/scriptorium",
-            "Folder for PDFs, the holding area for uploaded PDFs, parsed full texts and run"
+            "Folder for PDFs, the holding area for uploaded PDFs, parsed extractions and run"
             " folders.", _absolute, "an absolute path", host=True),
     Setting("backup.folder", "/srv/scriptorium/backups",
             "Folder the backup writes to.", _absolute, "an absolute path", host=True),
@@ -147,6 +153,15 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("limits.uploads_per_day", 500,
             "The most PDFs one member may upload in a day.", _between(1, 100_000),
             "a whole number from 1 to 100000", effect=AT_ONCE),
+    Setting("licences.open", ", ".join(OPEN_LICENCES),
+            "The licences that count as open, as the source (OpenAlex) names them,"
+            " separated by commas. An item whose publication carries one of them is open:"
+            " what is extracted from it may be read by every member. Any other item is"
+            " closed. The licence itself is kept with each item, so a change here takes"
+            " effect at once. Empty: no item is open.",
+            lambda v: all(re.fullmatch(r"[a-z0-9.-]+", t) for t in _types(v)),
+            "a comma-separated list of licence names (small letters, digits, hyphens)",
+            effect=AT_ONCE),
     Setting("collection.admitted_types", ", ".join(DEFAULT_ADMITTED),
             "The kinds of publication members may bring into the collection by a lookup,"
             " a .bib import or a PDF upload, as Crossref names them, separated by commas."
@@ -155,18 +170,18 @@ SETTINGS: tuple[Setting, ...] = (
             " Takes effect at once; items already held are not removed.",
             lambda v: bool(_types(v)) and all(t in ADMISSIBLE for t in _types(v)),
             "a comma-separated list of Crossref types", effect=AT_ONCE),
-    Setting("files.pdf_download", "on",
+    Setting("reproductions.download", "on",
             "Whether the server hands held PDFs to members. Set to off where members may"
-            " not receive them; full texts stay searchable. Takes effect at once.",
+            " not receive them; extractions stay searchable. Takes effect at once.",
             lambda v: v in ("on", "off"), "on or off", effect=AT_ONCE),
-    Setting("files.pdf_storage", "all",
-            "Which uploaded PDFs the server keeps once their full text is made: all, open"
+    Setting("reproductions.storage", "all",
+            "Which uploaded PDFs the server keeps once their extractions are made: all, open"
             " (only those of publications with an open licence) or off (none). A PDF"
-            " that is not kept is deleted when its passages are stored; the full text"
-            " stays. Applies to PDFs processed from then on; `scriptorium files discard`"
+            " that is not kept is deleted when its passages are stored; the extractions"
+            " stay. Applies to PDFs processed from then on; `scriptorium reproductions discard`"
             " deletes the held PDFs the setting does not keep.",
             lambda v: v in ("all", "open", "off"), "all, open or off", effect=AT_ONCE),
-    Setting("files.pdf_upload", "on",
+    Setting("reproductions.upload", "on",
             "Whether the server accepts PDFs from members (donations). Takes effect at"
             " once.", lambda v: v in ("on", "off"), "on or off", effect=AT_ONCE),
     Setting("embedding.batch_size", 32,
@@ -217,6 +232,9 @@ SETTINGS: tuple[Setting, ...] = (
 )
 _BY_NAME = {s.name: s for s in SETTINGS}
 RETIRED = {"login.keys"}  # settings of earlier versions: ignored where a file still names them
+# Settings that were renamed: a file that still uses the old name sets the new one.
+RENAMED = {"files.pdf_storage": "reproductions.storage", "files.pdf_upload": "reproductions.upload",
+           "files.pdf_download": "reproductions.download"}
 
 
 class Settings:
@@ -272,6 +290,10 @@ def _read(path: Path) -> dict[str, str | int]:
             name = f"{section}.{key}"
             if name in RETIRED:
                 continue
+            if name in RENAMED:
+                if RENAMED[name] in values:  # the new name, where the file has both, stands
+                    continue
+                name = RENAMED[name]
             if name not in _BY_NAME:
                 raise SettingsError(f"{path}: unknown setting {name!r}")
             values[name] = _valid(_BY_NAME[name], value)

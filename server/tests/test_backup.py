@@ -30,7 +30,7 @@ def filled(db, tmp_path):
     vector = "[" + ",".join(["0.5"] * 256) + "]"
     db.execute("INSERT INTO passages (item, idx, part, text, embedding) VALUES (%s, 0, 'body', %s, %s)",
                (key, "the quick model of the network", vector))
-    db.execute("INSERT INTO files (sha256, item, bytes, source_md5) VALUES (%s, %s, 3, 'm')",
+    db.execute("INSERT INTO reproductions (sha256, item, bytes, source_md5) VALUES (%s, %s, 3, 'm')",
                (SHA, key))
     db.execute("INSERT INTO usage_log (member, request, inputs, status) VALUES (1, 'lookup', '{}', 200)")
     db.commit()
@@ -60,7 +60,7 @@ def second_schema(test_database):
 def counts(conn):
     conn.rollback()
     return {t: conn.execute(f"SELECT count(*) AS n FROM {t}").fetchone()["n"]
-            for t in ("items", "passages", "members", "files", "usage_log", "meta", "jobs")}
+            for t in ("items", "passages", "members", "reproductions", "usage_log", "meta", "jobs")}
 
 
 def test_backup_then_restore_gives_the_same_counts(db, filled, second_schema, tmp_path):

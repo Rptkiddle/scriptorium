@@ -46,7 +46,7 @@ Connecting an agent: `docs/connect.md`. Installing a server: `docs/deploy.md`.
                                          │ abstracts, passages, vectors, keyword index,     │
                                          │ members, collections, usage log, job queue       │
                                          │ FILE STORE  disk: PDFs by content hash, parsed   │
-                                         │ full texts                                       │
+                                         │ extractions                                       │
                                          └────────────────────────▲─────────────────────────┘
                                                                   │ takes jobs, writes results
                                          ┌────────────────────────┴─────────────────────────┐
@@ -54,7 +54,7 @@ Connecting an agent: `docs/connect.md`. Installing a server: `docs/deploy.md`.
                                          │ folder per job)                                  │
                                          │ · surveillance: outside sources → items → embed       │
                                          │   title + abstract                               │
-                                         │ · full text: PDF → check against item → GROBID   │
+                                         │ · extractions: PDF → check against item → GROBID   │
                                          │   → passages → embed                             │
                                          │ · backup                                         │
                                          │ Embedding: Qwen3-Embedding-0.6B (GPU or CPU)     │
@@ -78,7 +78,7 @@ Connecting an agent: `docs/connect.md`. Installing a server: `docs/deploy.md`.
 | find | `lookup` | `/v1/lookup` | Identifiers (DOI, arXiv ID), exact titles. An identifier not held is fetched, verified and added |
 | find | `list_items` | `/v1/items` | Items by filters only; counts |
 | find | `search_items` | `/v1/search/items` | Title + abstract vectors, within filters |
-| find | `search_passages` | `/v1/search/passages` | Paragraph vectors of the full texts the member may read, within filters |
+| find | `search_passages` | `/v1/search/passages` | Paragraph vectors of the extractions the member may read, within filters |
 | inspect | `item` | `/v1/items/{key}` | One item in full |
 | inspect | `facets` | `/v1/facets` | Values a filter can take, with counts |
 | inspect | `bibtex` | `/v1/bibtex` | Chosen items, formatted |
@@ -100,11 +100,11 @@ Connecting an agent: `docs/connect.md`. Installing a server: `docs/deploy.md`.
 | admin | `admin_runs` | `/v1/admin/runs` | Admins only. Surveillance runs and backups; start one |
 | admin | `admin_jobs` | `/v1/admin/jobs` | Admins only. Jobs and failures; retry |
 
-Filters (find tools): author, year, venue, publisher, category, type, has full text, added since, provenance, the member's collections, keyword text (whole words, "phrases", `or`, -word; in all fields, the title, the abstract, the authors or the venue). The two search tools also take an exact phrase (keyword index).
+Filters (find tools): author, year, venue, publisher, category, type, has extractions, added since, provenance, the member's collections, keyword text (whole words, "phrases", `or`, -word; in all fields, the title, the abstract, the authors or the venue). The two search tools also take an exact phrase (keyword index).
 
 ## 3. Server
 
-- **Collection.** One item per publication, with abstract; full text for the items whose PDF is held. Read-only for members.
+- **Collection.** One item per publication, with abstract; extractions for the items whose PDF is held. Read-only for members.
   - Sources: subscribed venues (journals so far; 2020 onwards); members' PDF uploads and .bib imports from any venue; any publication a member's lookup leads to, admitted once its identifier is verified at the registry.
   - Kinds: the setting `collection.admitted_types` names the Crossref types members may bring in by a lookup, an import or an upload (default: journal-article, proceedings-article, posted-content, report, report-component, dissertation, peer-review, standard; books and chapters may be named; containers and non-documents may not). A publication of any other type is never added; the reply says so. No type is relabelled: the source's own type name is kept with the item (`sourceType`).
   - Licence: every item's licence is read from OpenAlex, at surveillance or by the worker within minutes of entry; no reading, or none found, counts as closed.
@@ -126,7 +126,7 @@ Filters (find tools): author, year, venue, publisher, category, type, has full t
 - **Database.** PostgreSQL with pgvector, run as a server: tables, keyword search and vector search in one place.
 - **Jobs.** The background layer that fills the stores. One worker process takes entries from the job queue and writes results back; a run folder per job.
   - Surveillance: subscribed venues through OpenAlex, by index date with a marker per venue; research papers in English that are not retracted. Abstracts that are missing are looked up at Scopus, ScienceDirect and Springer Nature where their keys are set. Backfill once, at setup; weekly surveillance after.
-  - Full-text job: parse (GROBID), check the PDF against its item (DOI on the first page, or title), strip annotations and file metadata, cut into paragraph passages (references, captions and tables excluded; publishers' download stamps removed), store, embed. A PDF outside the collection creates a verified item. A rejected PDF is deleted, with the reason in the member's upload progress.
+  - Extraction job: parse (GROBID), check the PDF against its item (DOI on the first page, or title), strip annotations and file metadata, cut into paragraph passages (references, captions and tables excluded; publishers' download stamps removed), store, embed. A PDF outside the collection creates a verified item. A rejected PDF is deleted, with the reason in the member's upload progress.
 - **Schedule.** The worker starts the weekly surveillance and, after it, the backup, at the day and hour in the settings.
 - **Backup.** Weekly and on request, Scriptorium data only: every table of the database and new PDFs and parsed texts, kept for a set number of days, to a folder on the server. Restore is a host command.
 - **Admin menu.** For a running server, from an admin's own agent (the admin tools of Table 1). Every change is previewed first, made on confirmation, and logged with before and after.
@@ -143,23 +143,25 @@ Filters (find tools): author, year, venue, publisher, category, type, has full t
 
 ## 5. Users and data
 
-- An upload sends the PDF only. The uploader is noted per file. The full text of a publication with an open licence (Creative Commons or public domain, as OpenAlex records it for the primary location) is searchable for all members; any other full text only for members who uploaded a PDF of that publication.
-- `files.pdf_storage` (all, open, off) decides which PDFs are kept once their full text is made. A PDF that is not kept is deleted when its passages are stored; its MD5 is remembered, so the same file is recognised later. `scriptorium files discard` deletes held PDFs the setting does not keep.
+- An item has three layers, each under its own rule and its own settings. METADATA: title, authors, venue, abstract, licence, the source's type; every member reads it. EXTRACTIONS: what is extracted from the publication's text (passages and their vectors; later tables or figures); open or closed by the licence (`licences.open`). REPRODUCTIONS: copies of the publication itself (the PDF); kept and handed out only as `reproductions.storage` and `reproductions.download` say.
+
+- An upload sends the PDF only. The uploader is noted per file. The extractions of a publication with an open licence (Creative Commons or public domain, as OpenAlex records it for the primary location) is searchable for all members; any other extractions only for members who uploaded a PDF of that publication.
+- `reproductions.storage` (all, open, off) decides which PDFs are kept once their extractions are made. A PDF that is not kept is deleted when its passages are stored; its MD5 is remembered, so the same file is recognised later. `scriptorium reproductions discard` deletes held PDFs the setting does not keep.
 - A member is named by the login provider's identifier. No tool reply to another member names a member; admins see members by identifier.
 - Usage log: maximal. One entry per request of a member: time, duration, member, the request with all inputs (query text and filters included), the full reply or the error, the route, the agent app's name, the server's code version. A search's entry also holds each returned item's key, rank and score. A request without a valid login leaves no entry. Network addresses are not logged. Conversations between a member and their agent are not sent to the server.
 
 ## 6. Status
 
-Built: the collection with surveillance (the first run per venue and the weekly run), retrieval, full text from uploaded PDFs, collections, exchange by file, login, notice, the MCP endpoint, the admin menu, backup.
+Built: the collection with surveillance (the first run per venue and the weekly run), retrieval, extractions from uploaded PDFs, collections, exchange by file, login, notice, the MCP endpoint, the admin menu, backup.
 
-Not built yet: workflows (search, discovery, interrogation) as instructions the server hands to the agent; surveillance of proceedings and preprint servers; features for members working together; server-side retrieval of open-access full text.
+Not built yet: workflows (search, discovery, interrogation) as instructions the server hands to the agent; surveillance of proceedings and preprint servers; features for members working together; server-side retrieval of open-access extractions.
 
 Wish list: cross-encoder reranking of the top retrieval results (Qwen3-Reranker-0.6B), switched by a setting, adopted only if a test shows it helps.
 
 ## 7. Open questions
 
 - Who may become a member where the login provider covers more people than the institution wants to admit (a required role or group).
-- Whether members may read full texts without an open licence that other members uploaded; closed until the institution's licences are clear.
+- Whether members may read extractions without an open licence that other members uploaded; closed until the institution's licences are clear.
 - Agent apps that can only register themselves with a login provider automatically.
 - The web page's sign-in, and upload, export and the notice on the page.
 - Workflows: redesigned for agents that connect directly; includes screening at scale and personal alerts.

@@ -7,7 +7,7 @@ A backup is written to the backup folder (setting backup.folder):
                                 manifest.json (written last: a folder
                                 without it is an unfinished backup)
     files/pdfs/, files/tei/     one copy of the held PDFs and the parsed
-                                full texts, added to by each backup
+                                extractions, added to by each backup
 
 The tables are read in one transaction, so a backup is the database as it
 was at one moment while the server keeps running. Run folders older than
@@ -294,7 +294,7 @@ def restore(conn: psycopg.Connection, run: Path, data: Path) -> dict:
                     col=sql.Identifier(r["col"]), tbl=sql.Identifier(r["tbl"])),
                 (f'"{r["tbl"]}"', r["col"]))
         db.migrate(conn)
-        hashes = [r["sha256"] for r in conn.execute("SELECT DISTINCT sha256 FROM files")]
+        hashes = [r["sha256"] for r in conn.execute("SELECT DISTINCT sha256 FROM reproductions")]
     pdfs = 0
     for sha256 in hashes:
         relative = Path(sha256[:2]) / f"{sha256}.pdf"

@@ -7,11 +7,11 @@ from scriptorium_server import db as database
 
 ITEM = ("INSERT INTO items (key, type, title, title_norm, doi, arxiv_id, provenance_kind)"
         " VALUES (%s, 'journalArticle', 'A Title', 'a title', %s, %s, %s)")
-TABLES = {"items", "item_creators", "passages", "venues", "members", "files", "jobs",
-          "usage_log", "meta", "pending_files",
+TABLES = {"items", "item_creators", "passages", "venues", "members", "reproductions", "jobs",
+          "usage_log", "meta", "reproduction_fingerprints",
           "schema_migrations", "admin_log",
           "collections", "collection_items", "web_logins", "web_sessions",
-          "notice_acceptances", "links", "item_licences", "fulltext_access"}
+          "notice_acceptances", "links", "item_licences", "extraction_access"}
 
 
 def vector(*head: float) -> str:
@@ -103,9 +103,9 @@ def test_deleting_an_item_removes_its_passages_creators_and_files(db):
     db.execute(ITEM, ("K1", None, None, "pdf_upload"))
     db.execute("INSERT INTO passages (item, idx, part, text) VALUES ('K1', 0, 'body', 't')")
     db.execute("INSERT INTO item_creators (item, name_key, position) VALUES ('K1', 'kiddle', 0)")
-    db.execute("INSERT INTO files (sha256, item, bytes) VALUES ('abc', 'K1', 10)")
+    db.execute("INSERT INTO reproductions (sha256, item, bytes) VALUES ('abc', 'K1', 10)")
     db.execute("DELETE FROM items WHERE key = 'K1'")
-    for table in ("passages", "item_creators", "files"):
+    for table in ("passages", "item_creators", "reproductions"):
         assert db.execute(f"SELECT count(*) AS n FROM {table}").fetchone()["n"] == 0
 
 
@@ -121,18 +121,18 @@ def test_one_pdf_can_belong_to_two_items_after_migrating_a_filled_database(empty
         conn.execute("INSERT INTO schema_migrations (name) VALUES (%s)", (first,))
         conn.execute(ITEM, ("K1", None, None, "donation"))  # the value's name until 0005
         conn.execute(ITEM, ("K2", None, None, "donation"))
-        conn.execute("INSERT INTO pending_files (md5, item) VALUES ('m1', 'K1')")
+        conn.execute("INSERT INTO pending_files (md5, item) VALUES ('m1', 'K1')")  # its name until 0015
         conn.commit()
         assert database.migrate(conn) == [name for name, _ in later]
         kinds = conn.execute("SELECT DISTINCT provenance_kind AS k FROM items").fetchall()
         assert [r["k"] for r in kinds] == ["pdf_upload"]  # 0005 renames the value
-        conn.execute("INSERT INTO pending_files (md5, item) VALUES ('m1', 'K2')")
-        conn.execute("INSERT INTO files (sha256, item, bytes, source_md5) VALUES ('s1', 'K1', 9, 'm1')")
-        conn.execute("INSERT INTO files (sha256, item, bytes, source_md5) VALUES ('s1', 'K2', 9, 'm1')")
-        rows = conn.execute("SELECT md5, item FROM pending_files ORDER BY item").fetchall()
+        conn.execute("INSERT INTO reproduction_fingerprints (md5, item) VALUES ('m1', 'K2')")
+        conn.execute("INSERT INTO reproductions (sha256, item, bytes, source_md5) VALUES ('s1', 'K1', 9, 'm1')")
+        conn.execute("INSERT INTO reproductions (sha256, item, bytes, source_md5) VALUES ('s1', 'K2', 9, 'm1')")
+        rows = conn.execute("SELECT md5, item FROM reproduction_fingerprints ORDER BY item").fetchall()
         assert [(r["md5"], r["item"]) for r in rows] == [("m1", "K1"), ("m1", "K2")]
         with pytest.raises(psycopg.errors.UniqueViolation):
-            conn.execute("INSERT INTO pending_files (md5, item) VALUES ('m1', 'K1')")
+            conn.execute("INSERT INTO reproduction_fingerprints (md5, item) VALUES ('m1', 'K1')")
 
 
 def test_the_idle_look_for_waiting_vectors_can_use_an_index(db):

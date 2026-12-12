@@ -135,3 +135,13 @@ def test_a_file_that_still_names_a_setting_of_an_earlier_version_is_read(tmp_pat
     assert settings.load(path)["login.issuer"] == "https://auth.example.org/realms/lab"
     with pytest.raises(settings.SettingsError, match="unknown setting"):
         settings.check_value("login.keys", "on")  # it can no longer be set
+
+
+def test_a_file_with_a_renamed_settings_old_name_sets_the_new_one(tmp_path):
+    path = tmp_path / "settings.toml"
+    path.write_text('[files]\npdf_storage = "off"\npdf_download = "off"\n')
+    current = settings.load(path)
+    assert current["reproductions.storage"] == "off" and current["reproductions.download"] == "off"
+    settings.set_value("reproductions.upload", "off", path)  # rewritten under the new names
+    assert "[reproductions]" in path.read_text() and "[files]" not in path.read_text()
+    assert settings.load(path)["reproductions.storage"] == "off"

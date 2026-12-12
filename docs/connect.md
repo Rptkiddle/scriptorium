@@ -26,7 +26,7 @@ Before its first answer Scriptorium asks you to accept a short notice: what it r
 
 | For | Tools |
 |---|---|
-| Finding | `lookup` (is this paper held? adds it from the registry if not), `list_items`, `search_items` (about a topic), `search_passages` (inside full texts) |
+| Finding | `lookup` (is this paper held? adds it from the registry if not), `list_items`, `search_items` (about a topic), `search_passages` (inside extractions) |
 | Reading | `item`, `facets`, `bibtex`, `status` |
 | Keeping | `collections`, `collection`, `collection_add`, `collection_remove`, `collection_edit`; `history_record` keeps the full, ranked result of a search |
 | Exchanging files | `bibtex_import` (your .bib file in), `export` (a collection out as a .bib file or a table), `pdf_upload` and `pdf_upload_progress` |

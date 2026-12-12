@@ -5,7 +5,7 @@ in the document information, XMP metadata, a form and an embedded file."""
 import pikepdf
 import pytest
 
-from scriptorium_server.filestore import FileStore, UnreadablePdf, digest, strip_pdf
+from scriptorium_server.reproduction_store import ReproductionStore, UnreadablePdf, digest, strip_pdf
 
 
 def annotation(pdf, subtype, **more):
@@ -57,7 +57,7 @@ def test_stripping_the_same_file_twice_gives_the_same_bytes(marked_pdf, tmp_path
 
 
 def test_same_file_twice_is_stored_once(marked_pdf, tmp_path):
-    store = FileStore(tmp_path / "data")
+    store = ReproductionStore(tmp_path / "data")
     first = store.put(marked_pdf)
     second = store.put(marked_pdf)
     assert first == second
@@ -70,14 +70,14 @@ def test_same_file_twice_is_stored_once(marked_pdf, tmp_path):
 def test_a_file_that_is_not_a_pdf_is_refused_and_nothing_is_stored(tmp_path):
     bad = tmp_path / "bad.pdf"
     bad.write_bytes(b"this is not a PDF")
-    store = FileStore(tmp_path / "data")
+    store = ReproductionStore(tmp_path / "data")
     with pytest.raises(UnreadablePdf):
         store.put(bad)
     assert not any((tmp_path / "data" / "pdfs").rglob("*"))
 
 
 def test_any_failure_while_rewriting_one_file_counts_as_unreadable(marked_pdf, tmp_path, monkeypatch):
-    import scriptorium_server.filestore as filestore
+    import scriptorium_server.reproduction_store as filestore
 
     def odd(*args, **kwargs):
         raise KeyError("/Annots")  # not one of pikepdf's own errors
