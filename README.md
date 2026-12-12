@@ -52,7 +52,7 @@ Connecting an agent: `docs/connect.md`. Installing a server: `docs/deploy.md`.
                                          ┌────────────────────────┴─────────────────────────┐
                                          │ JOBS  (one worker process, one queue, a run      │
                                          │ folder per job)                                  │
-                                         │ · harvest: outside sources → items → embed       │
+                                         │ · surveillance: outside sources → items → embed       │
                                          │   title + abstract                               │
                                          │ · full text: PDF → check against item → GROBID   │
                                          │   → passages → embed                             │
@@ -61,7 +61,7 @@ Connecting an agent: `docs/connect.md`. Installing a server: `docs/deploy.md`.
                                          └────────────────────────┬─────────────────────────┘
                                                                   │ HTTPS
                                          ┌────────────────────────┴─────────────────────────┐
-                                         │ OUTSIDE SOURCES  OpenAlex (harvest) · Crossref,  │
+                                         │ OUTSIDE SOURCES  OpenAlex (surveillance) · Crossref,  │
                                          │ DataCite (lookup) · Scopus, ScienceDirect,       │
                                          │ Springer Nature (abstracts)                      │
                                          └──────────────────────────────────────────────────┘
@@ -97,7 +97,7 @@ Connecting an agent: `docs/connect.md`. Installing a server: `docs/deploy.md`.
 | admin | `admin_settings` | `/v1/admin/settings` | Admins only. Every setting; change one (not secrets, not host-only settings) |
 | admin | `admin_members` | `/v1/admin/members` | Admins only. Members with activity; revoke |
 | admin | `admin_venues` | `/v1/admin/venues` | Admins only. Subscribed venues with item counts; subscribe, unsubscribe |
-| admin | `admin_runs` | `/v1/admin/runs` | Admins only. Harvests and backups; start one |
+| admin | `admin_runs` | `/v1/admin/runs` | Admins only. Surveillance runs and backups; start one |
 | admin | `admin_jobs` | `/v1/admin/jobs` | Admins only. Jobs and failures; retry |
 
 Filters (find tools): author, year, venue, publisher, category, type, has full text, added since, provenance, the member's collections, keyword text (whole words, "phrases", `or`, -word; in all fields, the title, the abstract, the authors or the venue). The two search tools also take an exact phrase (keyword index).
@@ -124,9 +124,9 @@ Filters (find tools): author, year, venue, publisher, category, type, has full t
 - **Limits.** A maximum per request, a rate per member, and a number of uploads per member per day. A refused request says which limit it hit.
 - **Database.** PostgreSQL with pgvector, run as a server: tables, keyword search and vector search in one place.
 - **Jobs.** The background layer that fills the stores. One worker process takes entries from the job queue and writes results back; a run folder per job.
-  - Harvest: subscribed venues through OpenAlex, by index date with a marker per venue; research papers in English that are not retracted. Abstracts that are missing are looked up at Scopus, ScienceDirect and Springer Nature where their keys are set. Backfill once, at setup; weekly surveillance after.
+  - Surveillance: subscribed venues through OpenAlex, by index date with a marker per venue; research papers in English that are not retracted. Abstracts that are missing are looked up at Scopus, ScienceDirect and Springer Nature where their keys are set. Backfill once, at setup; weekly surveillance after.
   - Full-text job: parse (GROBID), check the PDF against its item (DOI on the first page, or title), strip annotations and file metadata, cut into paragraph passages (references, captions and tables excluded; publishers' download stamps removed), store, embed. A PDF outside the collection creates a verified item. A rejected PDF is deleted, with the reason in the member's upload progress.
-- **Schedule.** The worker starts the weekly harvest and, after it, the backup, at the day and hour in the settings.
+- **Schedule.** The worker starts the weekly surveillance and, after it, the backup, at the day and hour in the settings.
 - **Backup.** Weekly and on request, Scriptorium data only: every table of the database and new PDFs and parsed texts, kept for a set number of days, to a folder on the server. Restore is a host command.
 - **Admin menu.** For a running server, from an admin's own agent (the admin tools of Table 1). Every change is previewed first, made on confirmation, and logged with before and after.
 - **Admin command.** On the host. Install and repair; the login settings; keys for outside sources; the places of the server's parts; how long backups are kept; the admin mark. A login in the wrong hands can therefore not make more admins, point the server at another login provider, or shorten the backups.
@@ -149,9 +149,9 @@ Filters (find tools): author, year, venue, publisher, category, type, has full t
 
 ## 6. Status
 
-Built: the collection with harvest and weekly surveillance, retrieval, full text from uploaded PDFs, collections, exchange by file, login, notice, the MCP endpoint, the admin menu, backup.
+Built: the collection with surveillance (the first run per venue and the weekly run), retrieval, full text from uploaded PDFs, collections, exchange by file, login, notice, the MCP endpoint, the admin menu, backup.
 
-Not built yet: workflows (search, discovery, interrogation) as instructions the server hands to the agent; harvest of proceedings and preprint servers; features for members working together; server-side retrieval of open-access full text.
+Not built yet: workflows (search, discovery, interrogation) as instructions the server hands to the agent; surveillance of proceedings and preprint servers; features for members working together; server-side retrieval of open-access full text.
 
 Wish list: cross-encoder reranking of the top retrieval results (Qwen3-Reranker-0.6B), switched by a setting, adopted only if a test shows it helps.
 

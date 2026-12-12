@@ -53,7 +53,7 @@ def test_admit_twice_gives_one_item(db):
 
 
 def test_two_sessions_admitting_at_once_give_one_item(db, empty_schema):
-    """Review focus 1: a harvest and a member's lookup bring the same
+    """Review focus 1: a surveillance run and a member's lookup bring the same
     publication at the same moment."""
     db.execute("SELECT 1")  # the first session is inside a transaction of its own
     key, created = admit(db, PUBLISHED, "venue")  # admitted, not yet committed

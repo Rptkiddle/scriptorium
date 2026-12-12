@@ -82,25 +82,25 @@ SETTINGS: tuple[Setting, ...] = (
             "Backups older than this many days are removed.", _between(1, 3650),
             "a whole number from 1 to 3650", effect=NEXT_RUN, host=True),
     Setting("surveillance.day", "monday",
-            "Day of the week on which the worker harvests new items from the subscribed"
+            "Day of the week on which the worker surveils the subscribed"
             " venues and then writes the backup. `off` switches the schedule off (a run"
             " can still be started by hand).",
             lambda v: v in DAYS or v == "off",
             "a day of the week in lower case, e.g. monday, or off", effect=AT_ONCE),
     Setting("surveillance.hour", 3,
-            "Hour of that day (0-23, server time) at which the harvest starts.",
+            "Hour of that day (0-23, server time) at which the surveillance starts.",
             _between(0, 23), "a whole number from 0 to 23", effect=AT_ONCE),
     Setting("surveillance.window_days", 90,
-            "How many days back, by publication date, each harvest asks the venues for."
+            "How many days back, by publication date, each surveillance run asks the venues for."
             " Papers already held are skipped, so a wide window costs little and catches"
             " papers the source lists or labels late.", _between(7, 3650),
             "a whole number from 7 to 3650", effect=NEXT_RUN),
     Setting("surveillance.max_cost", 1,
-            "A harvest stops asking the source once its requests have cost this many US"
+            "A surveillance run stops asking the source once its requests have cost this many US"
             " dollars; the next run takes up what was left.", _between(1, 1000),
             "a whole number from 1 to 1000", effect=NEXT_RUN),
     Setting("surveillance.parallel", 8,
-            "How many requests a harvest sends to the source at once.", _between(1, 16),
+            "How many requests a surveillance run sends to the source at once.", _between(1, 16),
             "a whole number from 1 to 16", effect=NEXT_RUN),
     Setting("login.issuer", "",
             "Address of the OpenID Connect provider members log in at, e.g."
@@ -179,7 +179,7 @@ SETTINGS: tuple[Setting, ...] = (
             " ask of regular users. Empty sends none.", _email_or_empty,
             "an email address, or empty"),
     Setting("sources.openalex_api_key", "",
-            "OpenAlex API key, for harvesting journals (OpenAlex charges per request"
+            "OpenAlex API key, for surveilling journals (OpenAlex charges per request"
             " beyond a small free daily allowance).", secret=True),
     Setting("sources.s2_api_key", "", "Semantic Scholar API key (abstracts).", secret=True),
     Setting("sources.elsevier_api_key", "", "Elsevier API key for Scopus (abstracts).",

@@ -540,7 +540,7 @@ def build(api: Callable[[], object]) -> FastMCP:
     async def admin_overview(ctx: Context) -> dict:
         """ADMIN. The state of the server on one page: the collection's
         size and what waits for a vector, PDF uploads waiting and failed,
-        the next scheduled harvest and backup and how the last ones went,
+        the next scheduled surveillance and backup and how the last ones went,
         members and requests, disk space, the settings that differ from
         their defaults, and the latest admin changes. Start here."""
         return await served(ctx, "GET", "/v1/admin/overview")
@@ -576,12 +576,12 @@ def build(api: Callable[[], object]) -> FastMCP:
                            issns: list[str] | None = None, publisher: str | None = None,
                            category: str | None = None, needs_filter: bool = False,
                            count: int = 50, offset: int = 0, confirm: bool = False) -> dict:
-        """ADMIN. The venues the weekly harvest takes new items from.
+        """ADMIN. The venues the weekly surveillance takes new items from.
         action list: subscribed venues by name with the items held from
         each (contains: a part of the venue's or publisher's name; count,
         offset). add (name, source_id = the venue's OpenAlex source ID;
         optional issns, publisher, category, needs_filter for a journal too
-        broad to take whole): subscribe. remove (name): stop harvesting;
+        broad to take whole): subscribe. remove (name): stop surveilling;
         its items stay. add and remove return a preview first and act only
         with confirm=true, after the admin's yes."""
         return await served(ctx, "POST", "/v1/admin/venues", {
@@ -593,10 +593,10 @@ def build(api: Callable[[], object]) -> FastMCP:
     @mcp.tool
     async def admin_runs(ctx: Context, action: str = "list", kind: str | None = None,
                          dry_run: bool = False, count: int = 10, confirm: bool = False) -> dict:
-        """ADMIN. Harvests (kind surveillance) and backups. action list:
+        """ADMIN. Surveillance runs (kind surveillance) and backups. action list:
         the next scheduled moment, what is queued or running, and the
         latest runs with their result in one line. start (kind; dry_run
-        for a harvest that only counts): queue a run for the worker now.
+        for a surveillance run that only counts): queue a run for the worker now.
         start returns a preview first and acts only with confirm=true,
         after the admin's yes. The weekly moment is the settings
         surveillance.day and surveillance.hour."""

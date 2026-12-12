@@ -6,7 +6,7 @@ them. It gives the same result as admitting the works one by one
 of the whole collection are read into memory once, and each work is
 decided there.
 
-- A work that passes the harvest rules and whose DOI and title nothing in
+- A work that passes the surveillance rules and whose DOI and title nothing in
   the collection answers to is plainly new. Such works are written
   together, a few thousand at a time.
 - A work whose DOI or title the collection may hold goes through
@@ -107,7 +107,7 @@ class Loader:
     # --- one venue ----------------------------------------------------------------
 
     def load_venue(self, venue: dict, path: Path) -> dict:
-        """Admit every work in the venue's file that passes the harvest
+        """Admit every work in the venue's file that passes the surveillance
         rules; returns the counts: works read, each outcome, each rule's drops."""
         counts: collections.Counter = collections.Counter()
         started = time.time()
@@ -136,7 +136,7 @@ class Loader:
             return "repeated in the files"
         self.seen.add(work_id)
         if work_id in self.loaded:
-            return "harvested before"
+            return "surveilled before"
         record = openalex.to_record(work, venue)
         title = normalise_title(record.get("title", ""))
         if not title:

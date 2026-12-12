@@ -1,7 +1,7 @@
 """Reading the licence of items' publications from OpenAlex (access.py says
 what a licence decides).
 
-The harvest keeps each work's licence as it admits the work. This module
+The surveillance keeps each work's licence as it admits the work. This module
 covers the rest: items held before licences were kept (from the fetched
 files, or by asking OpenAlex), and an item that came from the registry
 when a PDF of it is uploaded.

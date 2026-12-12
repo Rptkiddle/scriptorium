@@ -42,7 +42,7 @@ SCIENCEDIRECT_PAUSE = 0.2  # seconds between two requests' starts: half the allo
 SCIENCEDIRECT_PARALLEL = 5  # requests under way at once
 SPRINGER_META = "https://api.springernature.com/meta/v2/json"
 SPRINGER_PREFIXES = ("10.1007/", "10.1038/", "10.1057/", "10.1186/")
-MAX_CHARS = 2000  # the harvest's cut for Crossref abstracts
+MAX_CHARS = 2000  # the surveillance run's cut for Crossref abstracts
 SOURCES = ("openalex", "scopus", "springer")
 
 

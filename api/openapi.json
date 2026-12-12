@@ -99,7 +99,7 @@
      },
      "dry_run": {
       "default": false,
-      "description": "start: a harvest that writes nothing.",
+      "description": "start: a surveillance run that writes nothing.",
       "title": "Dry Run",
       "type": "boolean"
      },

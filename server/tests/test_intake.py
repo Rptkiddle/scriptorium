@@ -1,4 +1,4 @@
-"""The intake job: a venue's papers harvested from OpenAlex into the collection."""
+"""The intake job: a venue's papers taken from OpenAlex into the collection by surveillance."""
 
 import json
 
@@ -57,7 +57,7 @@ def test_rerun_adds_nothing_new_even_without_doi(db, venue, tmp_path, monkeypatc
     serve(monkeypatch, [WORK, NO_DOI])
     intake.backfill(db, venue, tmp_path)
     again = intake.backfill(db, venue, tmp_path)
-    assert again.get("new", 0) == 0 and again["harvested before"] == 2
+    assert again.get("new", 0) == 0 and again["surveilled before"] == 2
     assert db.execute("SELECT count(*) AS n FROM items").fetchone()["n"] == 2
 
 
@@ -77,12 +77,12 @@ def test_a_source_error_does_not_reveal_the_request(db, venue, tmp_path, monkeyp
         raise RuntimeError("GET https://api.openalex.org/works?api_key=SECRET failed")
         yield  # pragma: no cover
     monkeypatch.setattr(openalex, "works", broken)
-    with pytest.raises(intake.HarvestError) as caught:
+    with pytest.raises(intake.SurveillanceError) as caught:
         intake.backfill(db, venue, tmp_path, api_key="SECRET")
     assert "SECRET" not in str(caught.value) and "RuntimeError" in str(caught.value)
 
 
-def test_venue_not_harvested_through_openalex_is_refused(db, tmp_path):
+def test_venue_not_surveilled_through_openalex_is_refused(db, tmp_path):
     with pytest.raises(ValueError):
         intake.backfill(db, {"name": "X", "adapter": "crossref", "source_id": None}, tmp_path)
 

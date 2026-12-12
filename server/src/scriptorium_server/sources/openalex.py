@@ -1,5 +1,5 @@
-"""OpenAlex as a harvest source: a journal's works, page by page, in the item
-form the rest of the server uses (Zotero's field names), and the harvest
+"""OpenAlex as the source of surveillance: a journal's works, page by page, in the item
+form the rest of the server uses (Zotero's field names), and the surveillance
 rules that decide which works become items.
 
 A venue is named by its OpenAlex source ID ("S107737141"); its works are
@@ -7,7 +7,7 @@ those whose primary location is that source. The API key travels as the
 api_key request parameter, so a request URL is never written to a log or a
 run folder: errors are recorded by HTTP status or class name only.
 
-Harvest rules (a work failing one is not admitted; the reason is counted):
+Surveillance rules (a work failing one is not admitted; the reason is counted):
   type        research papers only: OpenAlex types "article", "review",
               "conference-paper" (also proceedings in the list, and journals
               OpenAlex mislabels) and "software-paper" (software journals)

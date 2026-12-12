@@ -57,7 +57,7 @@ def test_only_named_open_licences_open_a_full_text(db):
 # --- kept as a work is admitted ---------------------------------------------------
 
 
-def test_the_harvest_keeps_each_works_licence(db, venue, tmp_path, monkeypatch):
+def test_the_surveillance_keeps_each_works_licence(db, venue, tmp_path, monkeypatch):
     serve(monkeypatch, [licensed(WORK, "cc-by"), NO_DOI])
     intake.backfill(db, venue, tmp_path)
     assert licence_of(db, "10.1234/a") == "cc-by"
@@ -249,12 +249,12 @@ def test_the_migration_credits_recorded_uploaders_and_seeded_full_texts(db):
                             "activity", grace)   # looked up by Grace, PDF from Ada
     seeded = items.insert(db, {"itemType": "journalArticle", "title": "Seeded, PDF not arrived"},
                           "pdf_upload", ada)
-    harvested = items.insert(db, {"itemType": "journalArticle", "title": "Harvested, text seeded"},
+    surveilled = items.insert(db, {"itemType": "journalArticle", "title": "Surveilled, text seeded"},
                              "venue")
     db.execute("UPDATE items SET has_fulltext = true")
     db.execute("INSERT INTO files (sha256, item, bytes, uploaded_by) VALUES ('s1', %s, 1, %s)",
                (uploaded, ada))
-    db.execute("INSERT INTO files (sha256, item, bytes) VALUES ('s2', %s, 1)", (harvested,))
+    db.execute("INSERT INTO files (sha256, item, bytes) VALUES ('s2', %s, 1)", (surveilled,))
     sql = dict(database.migration_files())["0014_fulltext_access.sql"]
     for statement in sql.split(";"):
         if "INSERT INTO fulltext_access" in statement:

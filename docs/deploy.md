@@ -6,7 +6,7 @@ The server runs as a set of Docker containers described in `compose.yaml`: Postg
 
 - Linux with Docker and Docker Compose.
 - A folder for the data (`/srv/scriptorium` below). Plan for about 175 GB at 500,000 items with one PDF in five.
-- Optional: an NVIDIA GPU (driver 560 or newer) with the NVIDIA Container Toolkit. Searching and donations work without one; embedding a large harvest needs one (see [GPU](#gpu)).
+- Optional: an NVIDIA GPU (driver 560 or newer) with the NVIDIA Container Toolkit. Searching and donations work without one; embedding a large surveillance run needs one (see [GPU](#gpu)).
 
 ## Set up
 
@@ -54,7 +54,7 @@ The folder on the host holds:
 
 ## GPU
 
-Every item and passage is embedded (turned into the vector that searching compares), and so is every search query. Without a GPU this runs on the CPU, which is enough for searching and for donations arriving one by one. Embedding a harvest of hundreds of thousands of items on the CPU takes weeks.
+Every item and passage is embedded (turned into the vector that searching compares), and so is every search query. Without a GPU this runs on the CPU, which is enough for searching and for donations arriving one by one. Embedding a surveillance run of hundreds of thousands of items on the CPU takes weeks.
 
 To use the machine's NVIDIA GPU, remove the `#` before `COMPOSE_FILE=compose.yaml:compose.gpu.yaml` in `.env` and run `docker compose up -d`. The web service and the worker then embed on the GPU; `docker compose logs server` names the device in its first lines.
 
@@ -137,7 +137,7 @@ Their agent app then lists six more tools, from its next connection on:
 | `admin_settings` | Show every setting with its value, default and explanation; change one |
 | `admin_members` | Members with their activity; revoke one |
 | `admin_venues` | The subscribed venues with the items held from each; subscribe, unsubscribe |
-| `admin_runs` | Harvests and backups: the next scheduled moment, the latest runs; start one now |
+| `admin_runs` | Surveillance runs and backups: the next scheduled moment, the latest runs; start one now |
 | `admin_jobs` | The worker's jobs and their failures; run a failed one again |
 
 A request that would change something answers with a preview first and makes the change only when it is sent again with a confirmation, which the agent sends after the admin's yes. Every change is recorded with its value before and after (table `admin_log`); the overview shows the latest. The server refuses these requests to any member who is not an admin.
@@ -152,12 +152,12 @@ Every admin command runs in a container of its own:
 docker compose run --rm cli members list           # members, by the login's identifier
 docker compose run --rm cli members admin <name>   # let a member use the admin menu
 docker compose run --rm cli venues add "<name>" --adapter crossref --issn 1234-5678
-docker compose run --rm cli venues import /srv/scriptorium/<list>.csv   # a venue list, harvested through OpenAlex
-docker compose run --rm cli backfill --all          # queue a harvest of every such journal since 2020
+docker compose run --rm cli venues import /srv/scriptorium/<list>.csv   # a venue list, surveilled through OpenAlex
+docker compose run --rm cli backfill --all          # queue a surveillance run of every such journal since 2020
 docker compose run --rm cli backfill --source-id S107737141   # or of named journals
-docker compose run --rm cli fetch /srv/scriptorium/<list>.csv --out /srv/scriptorium/harvest   # or: fetch the journals' papers to files first,
-docker compose run --rm cli load /srv/scriptorium/harvest --all     # then load the files in bulk
-docker compose run --rm cli surveil                 # harvest the journals' recent papers now (see below)
+docker compose run --rm cli fetch /srv/scriptorium/<list>.csv --out /srv/scriptorium/surveillance   # or: fetch the journals' papers to files first,
+docker compose run --rm cli load /srv/scriptorium/surveillance --all     # then load the files in bulk
+docker compose run --rm cli surveil                 # surveil the journals' recent papers now (see below)
 docker compose run --rm cli jobs list
 docker compose run --rm cli jobs retry <id>        # run a failed job again
 docker compose run --rm cli settings show
@@ -168,25 +168,25 @@ Three settings decide what happens to PDFs: `files.pdf_download` (whether the se
 
 `files.pdf_storage` is `all` by default. With `open` the server keeps only the PDFs of publications with an open licence; with `off` it keeps none. A PDF that is not kept is deleted as soon as its passages are stored; the parsed text, the passages and the uploader's access stay, and the file's MD5 is remembered so that the same file is recognised later. Without the PDF a paper cannot be read again by a newer GROBID, and it cannot be downloaded. The setting applies to PDFs processed from then on. `scriptorium files discard` reports the held PDFs the setting does not keep, and deletes them with `--apply`; a deleted PDF comes back only from a backup.
 
-A venue list is a CSV file with the columns `openalex_id`, `journal` (the venue's name), `issns`, `publisher`, `coded_class` and, optionally, `category` and `subjects`. The category says what a venue is: `Journals` (the default), `Proceedings` or `Preprints`. Papers of a proceedings venue are stored as conference papers under the venue's name, are filed in the category Proceedings, and are exported as `@inproceedings`. Papers of a preprint server are stored as preprints under the server's name and are filed in the category Preprints; when the published paper arrives later from a journal or a proceedings venue, it takes the preprint's place. Journals of class `MIXED` are too broad to take whole (multidisciplinary journals), and only their papers whose primary topic OpenAlex places in its Social Sciences domain are admitted. The column `subjects` cuts any venue to the OpenAlex fields and subfields it names by their IDs, separated by semicolons (`33;1702` admits the field Social Sciences and the subfield Artificial Intelligence); it is meant for preprint servers that cover many disciplines. The harvest needs an OpenAlex API key (`settings set sources.openalex_api_key <key>`). It admits research papers (OpenAlex types article, review, conference paper and software paper, and preprint for a preprint server) in English that are not retracted, and records each paper's OpenAlex work, so running it again adds only what is new. Each journal's counts are in its job's run folder (`runs/backfill/`).
+A venue list is a CSV file with the columns `openalex_id`, `journal` (the venue's name), `issns`, `publisher`, `coded_class` and, optionally, `category` and `subjects`. The category says what a venue is: `Journals` (the default), `Proceedings` or `Preprints`. Papers of a proceedings venue are stored as conference papers under the venue's name, are filed in the category Proceedings, and are exported as `@inproceedings`. Papers of a preprint server are stored as preprints under the server's name and are filed in the category Preprints; when the published paper arrives later from a journal or a proceedings venue, it takes the preprint's place. Journals of class `MIXED` are too broad to take whole (multidisciplinary journals), and only their papers whose primary topic OpenAlex places in its Social Sciences domain are admitted. The column `subjects` cuts any venue to the OpenAlex fields and subfields it names by their IDs, separated by semicolons (`33;1702` admits the field Social Sciences and the subfield Artificial Intelligence); it is meant for preprint servers that cover many disciplines. The surveillance needs an OpenAlex API key (`settings set sources.openalex_api_key <key>`). It admits research papers (OpenAlex types article, review, conference paper and software paper, and preprint for a preprint server) in English that are not retracted, and records each paper's OpenAlex work, so running it again adds only what is new. Each journal's counts are in its job's run folder (`runs/backfill/`).
 
-For a first harvest of many journals, `fetch` and `load` do the same in two steps, much faster: `fetch` saves every listed journal's papers to files without touching the database, and `load` admits them in bulk under the same rules (counts in `runs/load/`). `load --abstracts <file>` fills in abstracts found elsewhere for papers OpenAlex has none for; the file holds one `{"doi": ..., "abstract": ...}` object per line. Loaded items get their vectors from the worker, which needs a GPU for a harvest of this size (see [GPU](#gpu)).
+For a first surveillance run of many journals, `fetch` and `load` do the same in two steps, much faster: `fetch` saves every listed journal's papers to files without touching the database, and `load` admits them in bulk under the same rules (counts in `runs/load/`). `load --abstracts <file>` fills in abstracts found elsewhere for papers OpenAlex has none for; the file holds one `{"doi": ..., "abstract": ...}` object per line. Loaded items get their vectors from the worker, which needs a GPU for a surveillance run of this size (see [GPU](#gpu)).
 
 ### Who may read a full text
 
 A full text (an item's passages and its PDF) is open to every member when its publication carries an open licence: a Creative Commons licence or a public-domain dedication, as OpenAlex records it for the publication's primary location. Every other full text is closed, including one whose licence OpenAlex does not name, one that is free to read without a licence, and one whose only licence is on another copy (a preprint of a published paper). A member reads a closed full text after uploading a PDF of that publication. When the full text is held already, the upload is checked against the publication like any other, is not stored again, and gives the member access. An item whose licence has not been read counts as closed.
 
-The harvest keeps each paper's licence as it admits the paper, and the full-text job asks OpenAlex for the licence of a publication that came from the registry when its first PDF arrives. `licences` covers items held before licences were kept: `licences --files <folder>` reads them from the files `fetch` wrote, and `licences --ask` asks OpenAlex for every item that still has none recorded (50 items to a request). The licence as read and the time it was read are kept per item (table `item_licences`), and each member's access to a closed full text with how it was earned (table `fulltext_access`).
+The surveillance keeps each paper's licence as it admits the paper, and the full-text job asks OpenAlex for the licence of a publication that came from the registry when its first PDF arrives. `licences` covers items held before licences were kept: `licences --files <folder>` reads them from the files `fetch` wrote, and `licences --ask` asks OpenAlex for every item that still has none recorded (50 items to a request). The licence as read and the time it was read are kept per item (table `item_licences`), and each member's access to a closed full text with how it was earned (table `fulltext_access`).
 
 ### Weekly surveillance
 
-The weekly surveillance keeps the collection current. The worker starts it itself, on the day and hour the settings `surveillance.day` and `surveillance.hour` name (Monday 03:00 by default; `surveillance.day off` switches the schedule off), and writes the backup directly after it. A worker that was not running at that moment starts both when it comes up, if no more than twelve hours have passed. `surveil` runs a harvest by hand, at once, and an admin can start one from the admin menu.
+The weekly surveillance keeps the collection current. The worker starts it itself, on the day and hour the settings `surveillance.day` and `surveillance.hour` name (Monday 03:00 by default; `surveillance.day off` switches the schedule off), and writes the backup directly after it. A worker that was not running at that moment starts both when it comes up, if no more than twelve hours have passed. `surveil` runs a surveillance run by hand, at once, and an admin can start one from the admin menu.
 
-A harvest asks OpenAlex for every paper the listed journals published in the last 90 days (setting `surveillance.window_days`), and admits those that pass the same rules as the first harvest and are not yet held. The window is far wider than a week because OpenAlex lists some papers weeks after their publication date and fills in a paper's type, language and topic later still; a paper not admitted one week for a missing label is seen again the next. Papers harvested before are recognised by their OpenAlex work and skipped, so the wide window costs little: the journals are asked for together, 50 to a request, and a run over two thousand journals takes minutes.
+A surveillance run asks OpenAlex for every paper the listed journals published in the last 90 days (setting `surveillance.window_days`), and admits those that pass the same rules as the first surveillance run and are not yet held. The window is far wider than a week because OpenAlex lists some papers weeks after their publication date and fills in a paper's type, language and topic later still; a paper not admitted one week for a missing label is seen again the next. Papers surveilled before are recognised by their OpenAlex work and skipped, so the wide window costs little: the journals are asked for together, 50 to a request, and a run over two thousand journals takes minutes.
 
 Recent papers without an abstract take the one OpenAlex has gained since, and are otherwise looked up at Scopus, ScienceDirect (Elsevier's papers, which it has from the day of publication) and Springer Nature where their keys are set (`sources.elsevier_api_key`, `sources.springer_api_key`). New items, and items whose abstract arrived, get their vectors from the worker.
 
-`surveil --dry-run` fetches and counts without writing to the collection. Each run's counts per journal and totals are in its run folder (`runs/surveillance/`); a run stops asking once its cost passes the setting `surveillance.max_cost` (1 US dollar by default), and journals it could not read are named in the totals and covered by the next run. While a harvest runs, uploaded PDFs wait their turn: the worker does one job at a time.
+`surveil --dry-run` fetches and counts without writing to the collection. Each run's counts per journal and totals are in its run folder (`runs/surveillance/`); a run stops asking once its cost passes the setting `surveillance.max_cost` (1 US dollar by default), and journals it could not read are named in the totals and covered by the next run. While a surveillance run runs, uploaded PDFs wait their turn: the worker does one job at a time.
 
 The database's address and password come from `.env`; every other setting is in `settings/settings.toml`, shown and changed with the `settings` commands.
 
@@ -227,7 +227,7 @@ Each PDF whose full text the import brought is recognised by its content and sto
 docker compose run --rm cli backup
 ```
 
-writes a backup to the backup folder (setting `backup.folder`, by default `/srv/scriptorium/data/backups` on the host): every table of the database under `runs/<date-time>/`, and one copy of the held PDFs and the parsed full texts under `files/`, to which each backup adds what is new. The server keeps running meanwhile. Backups older than `backup.days_kept` days (14) are removed; the newest always stays. The worker writes a backup every week, directly after the harvest (see [Weekly surveillance](#weekly-surveillance)); the command above writes one by hand, and an admin can start one from the admin menu.
+writes a backup to the backup folder (setting `backup.folder`, by default `/srv/scriptorium/data/backups` on the host): every table of the database under `runs/<date-time>/`, and one copy of the held PDFs and the parsed full texts under `files/`, to which each backup adds what is new. The server keeps running meanwhile. Backups older than `backup.days_kept` days (14) are removed; the newest always stays. The worker writes a backup every week, directly after the surveillance (see [Weekly surveillance](#weekly-surveillance)); the command above writes one by hand, and an admin can start one from the admin menu.
 
 The backup holds what the database holds, the usage log and members' collections included, for as long as backups are kept. Not in it: donations still waiting to be processed, run folders, the embedding model, `.env` and the settings file. A PDF removed from the collection stays under `files/` until it is deleted there. The backup folder is on the same machine as the data; copy it elsewhere to survive the loss of the machine.
 

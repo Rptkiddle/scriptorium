@@ -1,4 +1,4 @@
-"""Surveillance: the subscribed venues' recent papers, harvested together."""
+"""Surveillance: the subscribed venues' recent papers, surveilled together."""
 
 import datetime
 import json
@@ -85,7 +85,7 @@ def test_a_second_run_adds_nothing_and_skips_held_works_by_one_query(db, venues,
     source["works"] = [work(1), work(2, doi=None)]
     surveil(db, venues, tmp_path)
     again = surveil(db, venues, tmp_path)
-    assert again.get("new", 0) == 0 and again["harvested before"] == 2
+    assert again.get("new", 0) == 0 and again["surveilled before"] == 2
     assert db.execute("SELECT count(*) AS n FROM items").fetchone()["n"] == 2
 
 
@@ -106,7 +106,7 @@ def test_a_held_paper_takes_the_abstract_openalex_has_later(db, venues, source, 
     db.commit()
     source["works"][0]["abstract_inverted_index"] = {"Now": [0], "known.": [1]}
     result = surveil(db, venues, tmp_path)
-    assert result["abstract from OpenAlex later"] == 1 and result["harvested before"] == 1
+    assert result["abstract from OpenAlex later"] == 1 and result["surveilled before"] == 1
     row = db.execute("SELECT abstract, embedding FROM items").fetchone()
     assert row["abstract"] == "Now known." and row["embedding"] is None  # embedded again
 
@@ -132,7 +132,7 @@ def test_papers_without_abstract_are_looked_up_elsewhere(db, venues, source, tmp
         "abstract"] == "From Scopus."
     assert "1 from scopus, 0 from sciencedirect, 0 from springer, 1 still without" in surveillance.summary(result)
     again = surveil(db, venues, tmp_path)  # the one still without is asked for again
-    assert asked["dois"] == ["10.1234/w2"] and again["harvested before"] == 4
+    assert asked["dois"] == ["10.1234/w2"] and again["surveilled before"] == 4
 
 
 def test_a_dry_run_writes_nothing(db, venues, source, tmp_path):

@@ -72,8 +72,8 @@ def test_overview_gives_the_state_on_one_page(world):
     assert reply["collection"]["items_waiting_for_a_vector"] == 1
     assert reply["members"] == {"active": 2, "admins": 1, "active_last_7_days": 0}
     assert reply["settings_changed_from_default"]["limits.per_request"] == "250"
-    assert reply["schedule"]["last_harvest"] is None and reply["schedule"]["queued_or_running"] == []
-    assert reply["schedule"]["next_harvest_and_backup"][11:] == "03:00"
+    assert reply["schedule"]["last_surveillance"] is None and reply["schedule"]["queued_or_running"] == []
+    assert reply["schedule"]["next_surveillance_and_backup"][11:] == "03:00"
     assert set(reply["tools"]) == {"admin_settings", "admin_members", "admin_venues",
                                    "admin_runs", "admin_jobs"}
 

@@ -1,4 +1,4 @@
-"""The weekly schedule: the worker starts the harvest and the backup itself.
+"""The weekly schedule: the worker starts the surveillance and the backup itself.
 
 The settings surveillance.day and surveillance.hour name one moment a week.
 When it has come, the worker queues a surveillance job and, behind it, a
@@ -16,7 +16,7 @@ from scriptorium_server import jobs
 from scriptorium_server.settings import DAYS, Settings
 
 GRACE = datetime.timedelta(hours=12)
-KINDS = ("surveillance", "backup")  # queued in this order, so the backup holds the harvest
+KINDS = ("surveillance", "backup")  # queued in this order, so the backup holds the surveillance
 
 
 def moment(current: Settings, now: datetime.datetime, *, after: bool = False
@@ -48,7 +48,7 @@ def waiting(conn: psycopg.Connection, current: Settings,
 
 def due(conn: psycopg.Connection, current: Settings,
         now: datetime.datetime | None = None) -> list[int]:
-    """Queue the week's harvest and backup when their moment has come and
+    """Queue the week's surveillance and backup when their moment has come and
     they are not queued yet; returns the new jobs' ids."""
     at = waiting(conn, current, now)
     ids = [] if at is None else [

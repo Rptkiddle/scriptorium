@@ -1,4 +1,4 @@
-"""The weekly schedule: the worker queues the harvest and the backup once,
+"""The weekly schedule: the worker queues the surveillance and the backup once,
 at the moment the settings name, and runs them as jobs."""
 
 import datetime
@@ -28,7 +28,7 @@ def test_the_moment_is_the_day_and_hour_of_the_settings(tmp_path):
     assert schedule.moment(off, MONDAY_3) is None
 
 
-def test_the_harvest_and_the_backup_are_queued_once_at_their_moment(db, tmp_path):
+def test_the_surveillance_and_the_backup_are_queued_once_at_their_moment(db, tmp_path):
     now = current(tmp_path)
     assert schedule.due(db, now, MONDAY_3 - datetime.timedelta(minutes=1)) == []  # a week old
     ids = schedule.due(db, now, MONDAY_3 + datetime.timedelta(seconds=40))
@@ -48,7 +48,7 @@ def test_a_moment_missed_by_more_than_the_grace_waits_for_next_week(db, tmp_path
     assert schedule.due(db, current(tmp_path, surveillance__day="off"), MONDAY_3) == []
 
 
-def test_the_worker_runs_a_harvest_and_a_backup_as_jobs(db, empty_schema, tmp_path, monkeypatch):
+def test_the_worker_runs_a_surveillance_and_a_backup_as_jobs(db, empty_schema, tmp_path, monkeypatch):
     now = current(tmp_path, data__folder=str(tmp_path / "data"),
                   backup__folder=str(tmp_path / "backups"), sources__openalex_api_key="KEY",
                   surveillance__window_days=30, surveillance__max_cost=2, surveillance__parallel=3)
@@ -61,7 +61,7 @@ def test_the_worker_runs_a_harvest_and_a_backup_as_jobs(db, empty_schema, tmp_pa
     monkeypatch.setattr(surveillance, "surveil", surveil)
     db.execute("INSERT INTO venues (name, adapter, source_id, subscribed) VALUES"
                " ('A', 'openalex', 'S1', true), ('B', 'openalex', 'S2', false)")
-    harvest = jobs.enqueue(db, "surveillance", {"scheduled": "2026-11-30T03:00"})
+    weekly = jobs.enqueue(db, "surveillance", {"scheduled": "2026-11-30T03:00"})
     backup = jobs.enqueue(db, "backup", {"scheduled": "2026-11-30T03:00"})
     db.commit()
     ran = jobs.run_worker(db, tmp_path / "data" / "runs", admin.job_handlers(now), until_idle=True)
@@ -69,14 +69,14 @@ def test_the_worker_runs_a_harvest_and_a_backup_as_jobs(db, empty_schema, tmp_pa
     assert asked["venues"] == 1 and asked["days"] == 30 and asked["api_key"] == "KEY"
     assert asked["parallel"] == 3 and asked["max_cost"] == 2.0 and asked["dry_run"] is False
     rows = {r["id"]: r for r in db.execute("SELECT * FROM jobs").fetchall()}
-    assert rows[harvest]["status"] == "done" and "4 new" in rows[harvest]["summary"]
-    assert rows[harvest]["run_dir"] == str(asked["run_dir"])
+    assert rows[weekly]["status"] == "done" and "4 new" in rows[weekly]["summary"]
+    assert rows[weekly]["run_dir"] == str(asked["run_dir"])
     assert jobs.read_manifest(asked["run_dir"])["status"] == "ok"
     assert rows[backup]["status"] == "done" and rows[backup]["summary"].startswith("Backup ")
     assert len(list((tmp_path / "backups" / "runs").iterdir())) == 1
 
 
-def test_a_harvest_that_stops_fails_its_job_without_showing_the_key(db, tmp_path, monkeypatch):
+def test_a_surveillance_that_stops_fails_its_job_without_showing_the_key(db, tmp_path, monkeypatch):
     now = current(tmp_path, data__folder=str(tmp_path / "data"), sources__openalex_api_key="KEY")
 
     def surveil(conn, venues, run_dir, **options):
@@ -90,7 +90,7 @@ def test_a_harvest_that_stops_fails_its_job_without_showing_the_key(db, tmp_path
     assert "RuntimeError" in row["error"]
 
 
-def test_a_harvest_without_a_key_fails_with_the_reason(db, tmp_path, monkeypatch):
+def test_a_surveillance_without_a_key_fails_with_the_reason(db, tmp_path, monkeypatch):
     monkeypatch.delenv("OPENALEX_API_KEY", raising=False)
     now = current(tmp_path, data__folder=str(tmp_path / "data"))
     job = jobs.enqueue(db, "surveillance", {})

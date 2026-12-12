@@ -1,8 +1,8 @@
-"""The intake job: a subscribed venue's papers harvested into the collection.
+"""The intake job: a subscribed venue's papers taken into the collection by surveillance.
 
-backfill() takes one venue harvested through OpenAlex (adapter "openalex",
+backfill() takes one venue surveilled through OpenAlex (adapter "openalex",
 its OpenAlex source ID in source_id) and admits every work published since
-a date that passes the harvest rules (sources.openalex.rule). Items are
+a date that passes the surveillance rules (sources.openalex.rule). Items are
 placed under the venue's own name, publisher and category, so the venue
 filter finds them whatever name OpenAlex uses. Each item records the
 OpenAlex work it came from, so a run repeated later adds only what is new,
@@ -38,7 +38,7 @@ FETCH_FIELDS = ("source_id", "journal", "status", "openalex_count", "fetched", "
                 "duplicates", "requests", "cost_usd", "bytes", "seconds", "fetched_at", "problem")
 
 
-class HarvestError(RuntimeError):
+class SurveillanceError(RuntimeError):
     """The source could not be read. The message names the error's class
     only: a request URL carries the API key."""
 
@@ -68,10 +68,10 @@ def admit_work(conn: psycopg.Connection, work: dict, venue: dict) -> str:
     "held" (an item with its DOI, or the same paper without one, was in
     the collection), "replaced another version" (a held preprint gave way
     to it), "preprint of a held paper" (a preprint whose paper is held: it
-    is recorded on that item, not added) or "harvested before"."""
+    is recorded on that item, not added) or "surveilled before"."""
     work_id = (work.get("id") or "").rsplit("/", 1)[-1]
     if work_id and _held_openalex(conn, work_id):
-        return "harvested before"
+        return "surveilled before"
     record = openalex.to_record(work, venue)
     return admit_record(conn, record, work_id, venue, openalex.licence(work))
 
@@ -107,11 +107,11 @@ def admit_record(conn: psycopg.Connection, record: dict, work_id: str, venue: di
 
 def backfill(conn: psycopg.Connection, venue: dict, run_dir: Path, *, api_key: str = "",
              since: str = DEFAULT_SINCE, session=None) -> dict:
-    """Harvest one venue since `since` (YYYY-MM-DD). Returns the counts,
+    """Surveil one venue since `since` (YYYY-MM-DD). Returns the counts,
     also written to <run_dir>/counts.json: works fetched, each outcome and
     each rule's drops, requests, cost and seconds."""
     if venue.get("adapter") != "openalex" or not venue.get("source_id"):
-        raise ValueError(f"{venue.get('name')!r} is not harvested through OpenAlex")
+        raise ValueError(f"{venue.get('name')!r} is not surveilled through OpenAlex")
     session = session or http_session("intake")
     counts = collections.Counter()
     metas = []
@@ -131,7 +131,7 @@ def backfill(conn: psycopg.Connection, venue: dict, run_dir: Path, *, api_key: s
     except psycopg.Error:
         raise
     except Exception as exc:  # noqa: BLE001 — the message may hold the key
-        raise HarvestError(f"harvest of {venue['name']!r} stopped after {counts['fetched']}"
+        raise SurveillanceError(f"surveillance of {venue['name']!r} stopped after {counts['fetched']}"
                            f" works: {type(exc).__name__}") from None
     result = {"venue": venue["name"], "source_id": venue["source_id"], "since": since,
               "openalex_count": metas[0].get("count") if metas else 0,
@@ -149,7 +149,7 @@ def summary(result: dict) -> str:
     return (f"{result.get('new', 0)} new, {result.get('held', 0)} already held,"
             f" {result.get('replaced another version', 0)} replaced a preprint,"
             f" {result.get('preprint of a held paper', 0)} preprints of a held paper,"
-            f" {result.get('harvested before', 0)} harvested before, {dropped} not admitted"
+            f" {result.get('surveilled before', 0)} surveilled before, {dropped} not admitted"
             f" (of {result.get('fetched', 0)})")
 
 

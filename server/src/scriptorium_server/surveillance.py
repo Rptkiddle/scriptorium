@@ -1,12 +1,12 @@
-"""Surveillance: the subscribed venues' recent papers, harvested on a schedule.
+"""Surveillance: the subscribed venues' recent papers, surveilled on a schedule.
 
 surveil() asks OpenAlex for every work the venues published in the last
-`days` days and admits those that pass the harvest rules
+`days` days and admits those that pass the surveillance rules
 (sources.openalex.rule) and that the collection does not hold. The window
 is by publication date and far wider than the time between two runs:
 OpenAlex lists some papers weeks after their publication date and fills in
 a paper's type, language and topic later still, so each run looks at the
-recent papers again. A paper harvested before is recognised by its
+recent papers again. A paper surveilled before is recognised by its
 OpenAlex ID and costs one comparison.
 
 To be quick, the venues are asked for together, many to a request, several
@@ -15,7 +15,7 @@ requests at a time, and each reply is settled as it arrives:
 1. One query finds which of the reply's works the collection holds by
    their OpenAlex ID. A held item without an abstract takes the abstract
    OpenAlex now has for it.
-2. The other works go through the harvest rules, and those that pass
+2. The other works go through the surveillance rules, and those that pass
    through intake.admit_record: a paper held under its DOI is matched, a
    held preprint gives way to the published paper.
 
@@ -79,7 +79,7 @@ def _fetch(groups: list[list[str]], since: str, api_key: str, parallel: int,
 
 
 def _held(conn: psycopg.Connection, work_ids: list[str]) -> dict[str, dict]:
-    """The items harvested from these OpenAlex works, by work ID."""
+    """The items surveilled from these OpenAlex works, by work ID."""
     rows = conn.execute("SELECT openalex_id, key, doi, abstract FROM items"
                         " WHERE openalex_id = ANY(%s)", (work_ids,)).fetchall()
     return {row["openalex_id"]: row for row in rows}
@@ -95,7 +95,7 @@ def surveil(conn: psycopg.Connection, venues: list[dict], run_dir: Path, *, days
             api_key: str = "", sources: dict | None = None, dry_run: bool = False,
             parallel: int = 8, max_cost: float = 1.0, today: datetime.date | None = None,
             report=print) -> dict:
-    """Harvest the venues' works of the last `days` days. With dry_run
+    """Surveil the venues' works of the last `days` days. With dry_run
     nothing is written: works that pass the rules and are not held by
     their OpenAlex ID are counted as "would be admitted". Returns the
     totals, also written to <run_dir>/totals.json."""
@@ -181,7 +181,7 @@ def _settle(conn: psycopg.Connection, works: list[dict], by_source: dict[str, di
         counts = per_venue[source_id]
         counts["fetched"] += 1
         if item := held.get(work_id):
-            counts["harvested before"] += 1
+            counts["surveilled before"] += 1
             if not (item["abstract"] or "").strip():
                 text = clean_abstract(openalex_abstract(work.get("abstract_inverted_index")))
                 if text:
@@ -225,7 +225,7 @@ def summary(result: dict) -> str:
         line = (f"{result.get('new', 0)} new, {result.get('held', 0)} already held,"
                 f" {result.get('replaced another version', 0)} replaced a preprint,"
                 f" {result.get('preprint of a held paper', 0)} preprints of a held paper")
-    line += (f", {result.get('harvested before', 0)} harvested before, {dropped} not admitted"
+    line += (f", {result.get('surveilled before', 0)} surveilled before, {dropped} not admitted"
              f" (of {result.get('fetched', 0)} works since {result['since']} in"
              f" {result['venues']} venues); abstracts:"
              f" {result.get('abstract from OpenAlex later', 0)} from OpenAlex later")

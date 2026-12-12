@@ -96,9 +96,9 @@ def overview(conn: psycopg.Connection, current: settings.Settings, device: str =
                            conn, "passages", "embedding IS NULL AND NOT artefact")},
         "pdf_uploads": {"waiting": uploads.get("waiting", 0), "running": uploads.get("running", 0),
                         "done": uploads.get("done", 0), "failed": uploads.get("failed", 0)},
-        "schedule": {"next_harvest_and_backup":
+        "schedule": {"next_surveillance_and_backup":
                          upcoming.isoformat(timespec="minutes") if upcoming else "switched off",
-                     "last_harvest": last["surveillance"], "last_backup": last["backup"],
+                     "last_surveillance": last["surveillance"], "last_backup": last["backup"],
                      "queued_or_running": _open_runs(conn)},
         "members": {**people, "active_last_7_days": use["members"]},
         "requests": {"last_24_hours": use["day"], "last_7_days": use["week"]},
@@ -109,7 +109,7 @@ def overview(conn: psycopg.Connection, current: settings.Settings, device: str =
         "tools": {"admin_settings": "show or change a setting",
                   "admin_members": "members and their activity; revoke",
                   "admin_venues": "subscribed venues; add, remove",
-                  "admin_runs": "harvests and backups; start one now",
+                  "admin_runs": "surveillance runs and backups; start one now",
                   "admin_jobs": "PDF upload jobs and their failures; retry"},
     }
 
@@ -153,7 +153,7 @@ def settings_request(conn: psycopg.Connection, member: dict, current: settings.S
             change["starts_a_run"] = (
                 f"the new moment, {at.isoformat(timespec='minutes')}, has passed less than"
                 f" {schedule.GRACE.seconds // 3600} hours ago and has not run: the worker starts"
-                " the harvest and the backup within a minute of this change")
+                " the surveillance and the backup within a minute of this change")
     if not confirm:
         return _preview(change)
     settings.set_value(name, checked, path)
@@ -211,7 +211,7 @@ def venues_request(conn: psycopg.Connection, member: dict, current: settings.Set
                    needs_filter: bool = False, count: int = 50, offset: int = 0,
                    confirm: bool = False) -> dict:
     """list: the subscribed venues, with the items held from each. add:
-    subscribe to a venue by its OpenAlex source ID. remove: stop harvesting
+    subscribe to a venue by its OpenAlex source ID. remove: stop surveilling
     a venue (its items stay)."""
     if action == "list":
         return venues.listing(conn, contains, count, offset)
@@ -235,8 +235,8 @@ def venues_request(conn: psycopg.Connection, member: dict, current: settings.Set
         if not confirm:
             return _preview({"subscribe": venue, "replaces": _venue(known) if known else None,
                              "what_happens":
-                             f"from the next harvest on, its papers of the last {window} days"
-                             " that pass the harvest rules become items"
+                             f"from the next surveillance run on, its papers of the last {window} days"
+                             " that pass the surveillance rules become items"
                              + (" (only those in the Social Sciences domain)" if needs_filter else "")
                              + "; older papers need a backfill on the host"})
         row = venues.subscribe(conn, name, "openalex", issns=issns, source_id=source_id,
@@ -252,8 +252,8 @@ def venues_request(conn: psycopg.Connection, member: dict, current: settings.Set
                             (known["id"],)).fetchone()["n"]
         if not confirm:
             return _preview({"unsubscribe": name, "what_happens":
-                             f"it is no longer harvested; its {held} items stay in the"
-                             " collection. Adding it again resumes the harvest"})
+                             f"it is no longer surveilled; its {held} items stay in the"
+                             " collection. Adding it again resumes the surveillance"})
         venues.unsubscribe(conn, name)
         record(conn, member["id"], "venues.remove", name, "subscribed", "not subscribed")
         return {"changed": True, "unsubscribed": name, "items_kept": held}
@@ -270,7 +270,7 @@ def _venue(row: dict) -> dict:
 
 def _past_runs(current: settings.Settings, kind: str, count: int) -> list[dict]:
     """The newest finished or started runs of a kind, from their folders:
-    harvests from the run folders, backups from the backup folder."""
+    surveillance runs from the run folders, backups from the backup folder."""
     out: list[dict] = []
     if kind == "backup":
         for run in reversed(backups.runs(Path(str(current["backup.folder"])))[-count:]):
@@ -309,14 +309,14 @@ def runs_request(conn: psycopg.Connection, member: dict, current: settings.Setti
                  action: str = "list", kind: str | None = None, dry_run: bool = False,
                  count: int = 10, confirm: bool = False,
                  now: datetime.datetime | None = None) -> dict:
-    """list: the latest harvests and backups, what is queued or running,
-    and the next scheduled moment. start: queue a harvest (surveillance,
+    """list: the latest surveillance runs and backups, what is queued or running,
+    and the next scheduled moment. start: queue a surveillance run (surveillance,
     optionally as a dry run) or a backup for the worker to run now."""
     if kind is not None and kind not in RUN_KINDS:
         raise Invalid("kind must be surveillance or backup")
     if action == "list":
         upcoming = schedule.moment(current, now or datetime.datetime.now(), after=True)
-        return {"next_scheduled_harvest_and_backup":
+        return {"next_scheduled_surveillance_and_backup":
                     upcoming.isoformat(timespec="minutes") if upcoming else "switched off",
                 "queued_or_running": _open_runs(conn),
                 "runs": [r for k in ([kind] if kind else RUN_KINDS)

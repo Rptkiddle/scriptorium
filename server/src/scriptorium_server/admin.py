@@ -25,7 +25,7 @@ from scriptorium_server import venues as subscriptions
 
 app = typer.Typer(no_args_is_help=True, help="Administer a Scriptorium server.")
 members_app = typer.Typer(no_args_is_help=True, help="Members: list, make an admin, revoke.")
-venues_app = typer.Typer(no_args_is_help=True, help="The venues new items are harvested from.")
+venues_app = typer.Typer(no_args_is_help=True, help="The venues new items are surveilled from.")
 jobs_app = typer.Typer(no_args_is_help=True, help="Background jobs and their failures.")
 settings_app = typer.Typer(no_args_is_help=True, help="The server's settings.")
 passages_app = typer.Typer(no_args_is_help=True, help="The passages of full texts.")
@@ -79,13 +79,13 @@ def job_handlers(current: settings.Settings) -> dict[str, jobs.Handler]:
         return intake.summary(result)
 
     def run_surveillance(conn, job):
-        """The weekly harvest, or one an admin started. The settings are
+        """The weekly surveillance, or one an admin started. The settings are
         read when it starts, so a change needs no restart."""
         from scriptorium_server import surveillance
 
         now = settings.load(current.path)
         try:
-            result = harvest(conn, now, job.run_dir, dry_run=bool(job.payload.get("dry_run")),
+            result = surveillance_run(conn, now, job.run_dir, dry_run=bool(job.payload.get("dry_run")),
                              days=job.payload.get("days"))
         except Exception as exc:  # noqa: BLE001 — the message may hold the key
             conn.rollback()
@@ -105,10 +105,10 @@ def job_handlers(current: settings.Settings) -> dict[str, jobs.Handler]:
 
 
 class NoKey(RuntimeError):
-    """No OpenAlex key is set, so nothing can be harvested."""
+    """No OpenAlex key is set, so nothing can be surveilled."""
 
 
-def harvest(conn, current: settings.Settings, run_dir: Path, *, dry_run: bool = False,
+def surveillance_run(conn, current: settings.Settings, run_dir: Path, *, dry_run: bool = False,
             days: int | None = None, parallel: int | None = None,
             max_cost: float | None = None, report=print) -> dict:
     """One surveillance run over every subscribed OpenAlex venue, by the
@@ -197,7 +197,7 @@ def worker(poll_seconds: Annotated[float, typer.Option(help="Wait between looks 
            until_idle: Annotated[bool, typer.Option(help="Stop when nothing waits.")] = False) -> None:
     """Run waiting jobs, one at a time, until stopped. The worker also
     keeps the weekly schedule: at the day and hour the settings name it
-    queues the harvest and, behind it, the backup."""
+    queues the surveillance and, behind it, the backup."""
     import time
 
     current = settings.load()
@@ -210,7 +210,7 @@ def worker(poll_seconds: Annotated[float, typer.Option(help="Wait between looks 
             return
         looked[0] = time.monotonic()
         if queued := schedule.due(conn, settings.load()):
-            typer.echo(f"Queued the scheduled harvest and backup (jobs {queued}).")
+            typer.echo(f"Queued the scheduled surveillance and backup (jobs {queued}).")
 
     def idle(conn) -> bool:
         """Items and passages still without a vector get one, a portion at
@@ -479,7 +479,7 @@ def members_revoke(name: str) -> None:
 @venues_app.command("add")
 def venues_add(
     name: str,
-    adapter: Annotated[str, typer.Option(help="The source that harvests it: crossref or openalex.")],
+    adapter: Annotated[str, typer.Option(help="The source that surveils it: crossref or openalex.")],
     issn: Annotated[list[str] | None, typer.Option(help="An ISSN; repeat for several.")] = None,
     source_id: Annotated[str | None, typer.Option(help="The venue's identifier at the source.")] = None,
     publisher: Annotated[str | None, typer.Option()] = None,
@@ -506,7 +506,7 @@ def venues_list() -> None:
     if not rows:
         typer.echo("No subscribed venues.")
     for row in rows:
-        marker = f"harvested to {_when(row['marker'])}" if row["marker"] else "not yet harvested"
+        marker = f"surveilled to {_when(row['marker'])}" if row["marker"] else "not yet surveilled"
         waiting = "\tsocial-science papers only" if row["needs_filter"] else ""
         if row["subjects"]:
             waiting += f"\tonly {len(row['subjects'])} named subjects"
@@ -516,7 +516,7 @@ def venues_list() -> None:
 
 @venues_app.command("remove")
 def venues_remove(name: str) -> None:
-    """Stop harvesting a venue. Its items stay in the collection."""
+    """Stop surveilling a venue. Its items stay in the collection."""
     with connect() as conn:
         row = subscriptions.unsubscribe(conn, name)
     if row is None:
@@ -531,7 +531,7 @@ def venues_import(
                                               " coded_class and, optionally, category and"
                                               " subjects.")],
 ) -> None:
-    """Subscribe to every venue in a list, harvested through OpenAlex.
+    """Subscribe to every venue in a list, surveilled through OpenAlex.
     The column category says what a venue is: Journals (the default) or
     Proceedings, whose papers become conference papers, or Preprints, whose
     papers become preprints. Journals of class MIXED are too broad to take
@@ -633,7 +633,7 @@ def load(
              " works that were fetched without their topic; repeat for several.")] = None,
 ) -> None:
     """Load venues' fetched files into the collection, in bulk: every work
-    that passes the harvest rules becomes an item, unless the collection
+    that passes the surveillance rules becomes an item, unless the collection
     holds it. Items get their vectors from the worker afterwards. Run
     again, it adds only what is new."""
     from scriptorium_server import load as loading
@@ -661,7 +661,7 @@ def licences(
                                       " has no licence recorded.")] = False,
 ) -> None:
     """Record the licence of items' publications, for items that have none
-    recorded (the harvest records it as it admits a work). An item's full
+    recorded (the surveillance records it as it admits a work). An item's full
     text is open to all members when its publication carries an open
     licence; see `docs/deploy.md`. Run again, it reads only what is still
     unread."""
@@ -707,13 +707,13 @@ def backfill(
                                              " venue.")] = False,
     since: Annotated[str, typer.Option(help="First publication date, YYYY-MM-DD.")] = "2020-01-01",
 ) -> None:
-    """Queue a harvest of venues' papers since a date, one job per venue,
+    """Queue a surveillance run of venues' papers since a date, one job per venue,
     for the worker. Run again, it adds only what is new."""
     with connect() as conn:
         venues = _openalex_venues(conn, source_id, all_venues)
         for venue in venues:
             jobs.enqueue(conn, "backfill", {"venue_id": venue["id"], "since": since})
-    typer.echo(f"Queued {len(venues)} harvest jobs; the worker runs them in turn.")
+    typer.echo(f"Queued {len(venues)} surveillance jobs; the worker runs them in turn.")
 
 
 @app.command()
@@ -727,8 +727,8 @@ def surveil(
     max_cost: Annotated[float | None, typer.Option(help="Stop asking at this cost (USD); by"
                                                         " default the setting surveillance.max_cost.")] = None,
 ) -> None:
-    """Harvest the subscribed venues' recent papers: every work published
-    in the last days that passes the harvest rules becomes an item, unless
+    """Surveil the subscribed venues' recent papers: every work published
+    in the last days that passes the surveillance rules becomes an item, unless
     the collection holds it; recent items without an abstract are looked
     up again. Items get their vectors from the worker afterwards. The
     worker runs this every week by the settings surveillance.day and
@@ -744,7 +744,7 @@ def surveil(
         run_dir = jobs.new_run(_data(current) / "runs", "surveillance",
                                "dry-run" if dry_run else None)
         try:
-            result = harvest(conn, current, run_dir, dry_run=dry_run, days=days,
+            result = surveillance_run(conn, current, run_dir, dry_run=dry_run, days=days,
                              parallel=parallel, max_cost=max_cost, report=typer.echo)
         except Exception as exc:  # noqa: BLE001 — the message may hold the key
             jobs.finish_run(run_dir, "failed", f"stopped: {type(exc).__name__}")

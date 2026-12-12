@@ -1,4 +1,4 @@
-"""OpenAlex as a harvest source: record form, harvest rules, paging."""
+"""OpenAlex as the source of surveillance: record form, surveillance rules, paging."""
 
 from scriptorium_server.sources import openalex
 

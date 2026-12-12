@@ -41,16 +41,16 @@ def test_finish_records_status_and_rebuilds_index_newest_first(tmp_path, monkeyp
     second = jobs.new_run(tmp_path, "intake")
     (tmp_path / "intake" / "2026-10-08-0903").mkdir()  # no run.json
 
-    jobs.finish_run(first, "ok", "3 harvested, 1 admitted")
-    m = jobs.finish_run(second, "partial", "2 harvested, 2 admitted", report={"admitted": 2})
+    jobs.finish_run(first, "ok", "3 surveilled, 1 admitted")
+    m = jobs.finish_run(second, "partial", "2 surveilled, 2 admitted", report={"admitted": 2})
     assert m["status"] == "partial" and m["finished"] and m["report"] == {"admitted": 2}
 
     index = (tmp_path / "intake" / "INDEX.md").read_text().splitlines()
     entries = [line for line in index if line.startswith("- ")]
     assert entries == [
         "- `2026-10-08-0903` — no run.json",
-        "- `2026-10-08-090200` — partial — 2 harvested, 2 admitted",
-        "- `2026-10-08-090100` — ok — 3 harvested, 1 admitted",
+        "- `2026-10-08-090200` — partial — 2 surveilled, 2 admitted",
+        "- `2026-10-08-090100` — ok — 3 surveilled, 1 admitted",
     ]
 
 
@@ -63,11 +63,11 @@ def test_finish_rejects_unknown_status(tmp_path):
 def test_later_finish_keeps_finished_and_appends_history(tmp_path, monkeypatch):
     _at(monkeypatch, 1)
     run_dir = jobs.new_run(tmp_path, "intake")
-    jobs.finish_run(run_dir, "partial", "1 harvested, 0 admitted")
+    jobs.finish_run(run_dir, "partial", "1 surveilled, 0 admitted")
     _at(monkeypatch, 30)
-    m = jobs.finish_run(run_dir, "ok", "1 harvested, 1 admitted", by="2026-10-09-0200")
+    m = jobs.finish_run(run_dir, "ok", "1 surveilled, 1 admitted", by="2026-10-09-0200")
     assert m["finished"].startswith("2026-10-08T09:01")
-    assert m["status"] == "ok" and m["summary"] == "1 harvested, 1 admitted"
+    assert m["status"] == "ok" and m["summary"] == "1 surveilled, 1 admitted"
     assert [(h["status"], h["by"]) for h in m["history"]] == [
         ("partial", "self"), ("ok", "2026-10-09-0200")]
 
