@@ -94,16 +94,16 @@ def test_seed_counts_match_source(db, index, records, member, tmp_path):
     counts = seed(db, index, member, records, tmp_path / "runs")
     assert (counts["source"], counts["created"], counts["present"], counts["collisions"]) == (3, 3, 0, [])
     assert (counts["from_records"], counts["from_index"]) == (1, 2)
-    assert (counts["fulltexts"], counts["passages"]) == (1, 3)
+    assert (counts["extractions"], counts["passages"]) == (1, 3)
     assert (table_count(db, "items"), table_count(db, "passages")) == (3, 3)
-    rows = db.execute("SELECT key, provenance_kind, has_fulltext, category, publisher FROM items"
+    rows = db.execute("SELECT key, provenance_kind, has_extractions, category, publisher FROM items"
                       " ORDER BY key").fetchall()
-    assert [(r["key"], r["provenance_kind"], r["has_fulltext"]) for r in rows] == [
+    assert [(r["key"], r["provenance_kind"], r["has_extractions"]) for r in rows] == [
         ("AAAA2222", "pdf_upload", True), ("BBBB3333", "pdf_upload", False),
         ("CCCC4444", "pdf_upload", False)]
     assert {(r["category"], r["publisher"]) for r in rows} == {("Journals", "Test Press")}
     assert db.execute("SELECT name FROM venues").fetchall() == [{"name": "Journal of Tests (JoT)"}]
-    assert db.execute("SELECT md5, item FROM pending_files").fetchall() == [
+    assert db.execute("SELECT md5, item FROM reproduction_fingerprints").fetchall() == [
         {"md5": "md5-of-a", "item": "AAAA2222"}]
     (run_dir,) = (tmp_path / "runs" / "seed").glob("2*")
     assert jobs.read_manifest(run_dir)["status"] == "ok"
@@ -153,7 +153,7 @@ def test_seed_twice_changes_nothing(db, index, records, member):
     counts = seed(db, index, member, records)
     assert (counts["created"], counts["present"]) == (0, 3)
     assert db.execute("SELECT key, added_at, citation_key FROM items ORDER BY key").fetchall() == before
-    assert (table_count(db, "passages"), table_count(db, "pending_files")) == (3, 1)
+    assert (table_count(db, "passages"), table_count(db, "reproduction_fingerprints")) == (3, 1)
 
 
 def share_pdf(index):
@@ -166,7 +166,7 @@ def share_pdf(index):
 
 def awaited(db):
     return [(r["md5"], r["item"]) for r in
-            db.execute("SELECT md5, item FROM pending_files ORDER BY item").fetchall()]
+            db.execute("SELECT md5, item FROM reproduction_fingerprints ORDER BY item").fetchall()]
 
 
 def test_one_pdf_shared_by_two_items_is_awaited_for_both(db, index, records, member):
@@ -178,8 +178,8 @@ def test_one_pdf_shared_by_two_items_is_awaited_for_both(db, index, records, mem
 def test_seed_again_restores_a_missing_awaited_pdf_but_not_a_stored_one(db, index, records, member):
     share_pdf(index)
     seed(db, index, member, records)
-    db.execute("DELETE FROM pending_files")  # as an import before shared PDFs were handled left it
-    db.execute("INSERT INTO files (sha256, item, bytes, source_md5)"
+    db.execute("DELETE FROM reproduction_fingerprints")  # as an import before shared PDFs were handled left it
+    db.execute("INSERT INTO reproductions (sha256, item, bytes, source_md5)"
                " VALUES ('s1', 'AAAA2222', 9, 'md5-of-a')")  # this one has arrived since
     counts = seed(db, index, member, records)
     assert counts["created"] == 0 and counts["awaited_restored"] == 1
@@ -270,7 +270,7 @@ def pdf_file(path, text: str):
 
 
 def test_seed_files_stores_only_known_hashes(db, index, records, member, tmp_path):
-    from scriptorium_server.filestore import FileStore, digest
+    from scriptorium_server.reproduction_store import ReproductionStore, digest
     from scriptorium_server.seed import seed_files
 
     share_pdf(index)
@@ -280,13 +280,13 @@ def test_seed_files_stores_only_known_hashes(db, index, records, member, tmp_pat
     known = pdf_file(folder / "sub" / "lovelaceNotes2025.pdf", "known")
     pdf_file(folder / "other.pdf", "other")
     (folder / "notes.txt").write_text("not a pdf")
-    db.execute("UPDATE pending_files SET md5 = %s", (digest(known, "md5"),))
+    db.execute("UPDATE reproduction_fingerprints SET md5 = %s", (digest(known, "md5"),))
     db.commit()
-    store = FileStore(tmp_path / "data")
+    store = ReproductionStore(tmp_path / "data")
     counts = seed_files(db, folder, store, tmp_path / "runs")
     assert (counts["files"], counts["stored"], counts["items"], counts["unknown"]) == (2, 1, 2, 1)
     assert counts["still_awaited"] == 0
-    rows = db.execute("SELECT sha256, item, source_md5 FROM files ORDER BY item").fetchall()
+    rows = db.execute("SELECT sha256, item, source_md5 FROM reproductions ORDER BY item").fetchall()
     assert [r["item"] for r in rows] == ["AAAA2222", "BBBB3333"]
     assert {r["source_md5"] for r in rows} == {digest(known, "md5")}
     assert store.path(rows[0]["sha256"]).exists() and known.exists()
@@ -297,16 +297,16 @@ def test_seed_files_stores_only_known_hashes(db, index, records, member, tmp_pat
 
 
 def test_seed_files_lists_an_unreadable_pdf_and_keeps_it_awaited(db, index, records, member, tmp_path):
-    from scriptorium_server.filestore import FileStore, digest
+    from scriptorium_server.reproduction_store import ReproductionStore, digest
     from scriptorium_server.seed import seed_files
 
     seed(db, index, member, records)
     bad = tmp_path / "pdfs" / "broken.pdf"
     bad.parent.mkdir()
     bad.write_bytes(b"%PDF-1.4 broken")
-    db.execute("UPDATE pending_files SET md5 = %s", (digest(bad, "md5"),))
+    db.execute("UPDATE reproduction_fingerprints SET md5 = %s", (digest(bad, "md5"),))
     db.commit()
-    counts = seed_files(db, bad.parent, FileStore(tmp_path / "data"), tmp_path / "runs")
+    counts = seed_files(db, bad.parent, ReproductionStore(tmp_path / "data"), tmp_path / "runs")
     assert counts["stored"] == 0 and len(counts["unreadable"]) == 1
     assert counts["still_awaited"] == 1
     (run_dir,) = (tmp_path / "runs" / "seed-files").glob("2*")

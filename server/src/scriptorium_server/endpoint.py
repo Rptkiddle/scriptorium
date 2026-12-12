@@ -52,7 +52,7 @@ the number alone).
 - One item in full -> item. Values a filter can take -> facets. Entries for a .bib file -> bibtex.
 
 Filters (one object, for all find tools): authors, authors_all, years, year_from, year_to, \
-venues, publishers, categories, types, has_fulltext, added_since (YYYY-MM-DD), provenance, \
+venues, publishers, categories, types, has_extractions, added_since (YYYY-MM-DD), provenance, \
 collections (the member's own, by number or name), text (words the item must hold: \
 "a phrase", `or`, -word) with text_in (all, title, abstract, authors or venue). \
 Values within one filter match any; different filters must all hold. Resolve venue, publisher \
@@ -61,7 +61,7 @@ filters.
 
 Full text is open to every member when its publication carries an open licence (a Creative \
 Commons licence or a public-domain dedication; item shows the licence). Any other full text is \
-read only by members who uploaded a PDF of that publication. has_fulltext, search_passages and \
+read only by members who uploaded a PDF of that publication. has_extractions, search_passages and \
 item report the full text this member may read. When item says fulltext "closed", a full text \
 is held that the member may not read yet: uploading the member's own PDF of that publication \
 (pdf_upload) gives them access.
@@ -317,7 +317,7 @@ def build(api: Callable[[], object]) -> FastMCP:
         added (newest first), year, title. offset: skip that many, to read
         on. fields: any of key, citation_key, type, title, authors, year,
         date, venue, publisher, category, doi, arxiv_id, abstract,
-        has_fulltext, provenance, added_at, preprints, details (default: the
+        has_extractions, provenance, added_at, preprints, details (default: the
         first nine without date)."""
         return await served(ctx, "POST", "/v1/items", {
             "filters": filters, "count": count, "offset": offset, "order": order,
@@ -343,7 +343,7 @@ def build(api: Callable[[], object]) -> FastMCP:
         meaning, within the item filters, best first. Each passage comes
         with its text, pages, part (body, footnote, appendix) and the item it
         is from. Only full texts the member may read are searched
-        (has_fulltext): those of openly licensed publications, and those
+        (has_extractions): those of openly licensed publications, and those
         the member uploaded a PDF of.
         phrase: an exact phrase the passage must also hold."""
         return await served(ctx, "POST", "/v1/search/passages", {
@@ -367,7 +367,7 @@ def build(api: Callable[[], object]) -> FastMCP:
                      count: int = 50) -> dict:
         """The values a filter can take, with how many items have each, most
         frequent first. field: year, venue, publisher, category, type,
-        provenance, has_fulltext, author. contains narrows by a part of the
+        provenance, has_extractions, author. contains narrows by a part of the
         name; filters counts within a set of items."""
         return await served(ctx, "POST", "/v1/facets", {
             "field": field, "filters": filters, "contains": contains, "count": count},

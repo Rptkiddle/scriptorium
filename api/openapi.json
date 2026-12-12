@@ -665,7 +665,7 @@
       "description": "Only items in any of these collections of the member (number or name).",
       "title": "Collections"
      },
-     "has_fulltext": {
+     "has_extractions": {
       "anyOf": [
        {
         "type": "boolean"
@@ -674,7 +674,7 @@
         "type": "null"
        }
       ],
-      "title": "Has Fulltext"
+      "title": "Has Extractions"
      },
      "item_keys": {
       "anyOf": [
@@ -1680,132 +1680,6 @@
     "summary": "Facets"
    }
   },
-  "/v1/files": {
-   "post": {
-    "description": "Receive a member's PDF (the request body, application/pdf). Replies at once;\nthe PDF is processed in the background (upload progress).",
-    "operationId": "pdf_upload_v1_files_post",
-    "parameters": [
-     {
-      "description": "The PDF's DOI or arXiv ID.",
-      "in": "query",
-      "name": "identifier",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "description": "The PDF's DOI or arXiv ID.",
-       "title": "Identifier"
-      }
-     },
-     {
-      "description": "Or the key of the item it is for.",
-      "in": "query",
-      "name": "item",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "description": "Or the key of the item it is for.",
-       "title": "Item"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Pdf Upload V1 Files Post"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Pdf Upload"
-   }
-  },
-  "/v1/files/held": {
-   "get": {
-    "description": "Every item with a held PDF (key, DOI, arXiv ID, MD5 of each PDF as\nuploaded), for comparing locally before uploading.",
-    "operationId": "held_v1_files_held_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Held V1 Files Held Get"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Held"
-   }
-  },
-  "/v1/files/{key}": {
-   "get": {
-    "description": "The held PDF of an item (key or citation key).",
-    "operationId": "download_v1_files__key__get",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "key",
-      "required": true,
-      "schema": {
-       "title": "Key",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Download V1 Files  Key  Get"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Download"
-   }
-  },
   "/v1/health": {
    "get": {
     "description": "Whether the server answers, and the size of the collection.",
@@ -2087,6 +1961,132 @@
      }
     },
     "summary": "Pdf Uploads"
+   }
+  },
+  "/v1/reproductions": {
+   "post": {
+    "description": "Receive a member's PDF (the request body, application/pdf). Replies at once;\nthe PDF is processed in the background (upload progress).",
+    "operationId": "pdf_upload_v1_reproductions_post",
+    "parameters": [
+     {
+      "description": "The PDF's DOI or arXiv ID.",
+      "in": "query",
+      "name": "identifier",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The PDF's DOI or arXiv ID.",
+       "title": "Identifier"
+      }
+     },
+     {
+      "description": "Or the key of the item it is for.",
+      "in": "query",
+      "name": "item",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Or the key of the item it is for.",
+       "title": "Item"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Pdf Upload V1 Reproductions Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Pdf Upload"
+   }
+  },
+  "/v1/reproductions/held": {
+   "get": {
+    "description": "Every item with a held PDF (key, DOI, arXiv ID, MD5 of each PDF as\nuploaded), for comparing locally before uploading.",
+    "operationId": "held_v1_reproductions_held_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Held V1 Reproductions Held Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Held"
+   }
+  },
+  "/v1/reproductions/{key}": {
+   "get": {
+    "description": "The held PDF of an item (key or citation key).",
+    "operationId": "download_v1_reproductions__key__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Download V1 Reproductions  Key  Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Download"
    }
   },
   "/v1/search/items": {

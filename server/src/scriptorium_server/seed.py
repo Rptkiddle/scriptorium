@@ -18,7 +18,7 @@ collection already is skipped, so the import can be run again; an item
 whose DOI or arXiv ID another item answers to is skipped and listed.
 
 The PDFs themselves arrive separately (`seed-files`); the import records
-each full text's PDF hash in pending_files so the file is recognised when
+each full text's PDF hash in reproduction_fingerprints so the file is recognised when
 it comes. Running the import again also restores that record for an item
 already present whose PDF has not arrived, should it be missing.
 """
@@ -162,8 +162,8 @@ def _await_file(conn: psycopg.Connection, md5: str, key: str) -> int:
     """Record that the item's PDF (by its MD5) is awaited, unless a PDF is
     stored for the item already; returns 1 when a record was added."""
     return conn.execute(
-        "INSERT INTO pending_files (md5, item) SELECT %(md5)s, %(key)s WHERE NOT EXISTS"
-        " (SELECT 1 FROM files WHERE item = %(key)s) ON CONFLICT DO NOTHING",
+        "INSERT INTO reproduction_fingerprints (md5, item) SELECT %(md5)s, %(key)s WHERE NOT EXISTS"
+        " (SELECT 1 FROM reproductions WHERE item = %(key)s) ON CONFLICT DO NOTHING",
         {"md5": md5, "key": key}).rowcount
 
 
@@ -172,7 +172,7 @@ def seed(conn: psycopg.Connection, index_path: Path, member_name: str,
          admitted=None) -> dict:
     """Import the index's items for the member; returns the counts
     {"source", "created", "present", "collisions": [...], "from_records",
-    "from_index", "fulltexts", "passages", "awaited_restored"}. With runs_dir, the import keeps
+    "from_index", "extractions", "passages", "awaited_restored"}. With runs_dir, the import keeps
     a run folder with its report. `admitted` names the Crossref types the
     collection admits; a record of any other type is skipped and listed."""
     member = members.find(conn, member_name)
@@ -186,7 +186,7 @@ def seed(conn: psycopg.Connection, index_path: Path, member_name: str,
         fulltext = dict(source.execute("SELECT item_key, content_hash FROM papers"))
         present = {r["key"] for r in conn.execute("SELECT key FROM items")}
         counts = {"source": 0, "created": 0, "present": 0, "collisions": [],
-                  "from_records": 0, "from_index": 0, "fulltexts": 0, "passages": 0,
+                  "from_records": 0, "from_index": 0, "extractions": 0, "passages": 0,
                   "awaited_restored": 0}
         cursor = source.execute("SELECT item_key, citation_key, payload, vec FROM items"
                                 " ORDER BY item_key")
@@ -215,10 +215,10 @@ def seed(conn: psycopg.Connection, index_path: Path, member_name: str,
             except items.NotAdmitted as exc:
                 counts["collisions"].append(f"{key}: {exc}")
                 continue
-            conn.execute("UPDATE items SET embedding = %s, has_fulltext = %s WHERE key = %s",
+            conn.execute("UPDATE items SET embedding = %s, has_extractions = %s WHERE key = %s",
                          (_vector(vec), key in fulltext, key))
             if key in fulltext:
-                counts["fulltexts"] += 1
+                counts["extractions"] += 1
                 counts["passages"] += _copy_passages(conn, source, key)
                 _await_file(conn, fulltext[key], key)
             counts["created"] += 1
@@ -242,7 +242,7 @@ def seed(conn: psycopg.Connection, index_path: Path, member_name: str,
 def summary_line(counts: dict) -> str:
     return (f"{counts['created']} of {counts['source']} items created"
             f" ({counts['present']} already present, {len(counts['collisions'])} skipped);"
-            f" {counts['fulltexts']} full texts, {counts['passages']} passages")
+            f" {counts['extractions']} full texts, {counts['passages']} passages")
 
 
 def report(counts: dict) -> str:
@@ -263,14 +263,14 @@ def report(counts: dict) -> str:
 
 def seed_files(conn: psycopg.Connection, folder: Path, store, runs_dir: Path | None = None) -> dict:
     """Store every PDF in `folder` (and its subfolders) that a seeded item is
-    waiting for, recognised by its MD5 (pending_files), stripped like a
+    waiting for, recognised by its MD5 (reproduction_fingerprints), stripped like a
     upload; other files are left alone. The passages are seeded already,
     so nothing is parsed. Each file is committed on its own, so the command
     can be stopped and run again, or run on one batch of files at a time.
     A file that cannot be read as a PDF is listed and stays awaited.
     Returns {"files", "stored", "items", "already", "unknown", "unreadable": [...],
     "still_awaited"}."""
-    from scriptorium_server.filestore import UnreadablePdf, digest
+    from scriptorium_server.reproduction_store import UnreadablePdf, digest
 
     run_dir = jobs.fresh_run(runs_dir, "seed-files", None) if runs_dir else None
     counts = {"files": 0, "stored": 0, "items": 0, "already": 0, "unknown": 0,
@@ -280,11 +280,11 @@ def seed_files(conn: psycopg.Connection, folder: Path, store, runs_dir: Path | N
             continue
         counts["files"] += 1
         md5 = digest(path, "md5")
-        awaited = conn.execute("SELECT p.item, i.provenance_member FROM pending_files p"
+        awaited = conn.execute("SELECT p.item, i.provenance_member FROM reproduction_fingerprints p"
                                " JOIN items i ON i.key = p.item WHERE p.md5 = %s ORDER BY p.item",
                                (md5,)).fetchall()
         if not awaited:
-            held = conn.execute("SELECT 1 FROM files WHERE source_md5 = %s", (md5,)).fetchone()
+            held = conn.execute("SELECT 1 FROM reproductions WHERE source_md5 = %s", (md5,)).fetchone()
             counts["already" if held else "unknown"] += 1
             continue
         try:
@@ -293,15 +293,15 @@ def seed_files(conn: psycopg.Connection, folder: Path, store, runs_dir: Path | N
             counts["unreadable"].append(f"{path.name}: {exc}")
             continue
         for row in awaited:
-            conn.execute("INSERT INTO files (sha256, item, bytes, uploaded_by, source_md5)"
+            conn.execute("INSERT INTO reproductions (sha256, item, bytes, uploaded_by, source_md5)"
                          " VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
                          (sha256, row["item"], size, row["provenance_member"], md5))
-            conn.execute("DELETE FROM pending_files WHERE md5 = %s AND item = %s",
+            conn.execute("DELETE FROM reproduction_fingerprints WHERE md5 = %s AND item = %s",
                          (md5, row["item"]))
         conn.commit()
         counts["stored"] += 1
         counts["items"] += len(awaited)
-    counts["still_awaited"] = conn.execute("SELECT count(*) AS n FROM pending_files").fetchone()["n"]
+    counts["still_awaited"] = conn.execute("SELECT count(*) AS n FROM reproduction_fingerprints").fetchone()["n"]
     if run_dir:
         (run_dir / "report.md").write_text(files_report(counts))
         jobs.finish_run(run_dir, "partial" if counts["unreadable"] else "ok",

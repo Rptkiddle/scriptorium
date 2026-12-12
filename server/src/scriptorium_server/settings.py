@@ -170,18 +170,18 @@ SETTINGS: tuple[Setting, ...] = (
             " Takes effect at once; items already held are not removed.",
             lambda v: bool(_types(v)) and all(t in ADMISSIBLE for t in _types(v)),
             "a comma-separated list of Crossref types", effect=AT_ONCE),
-    Setting("files.pdf_download", "on",
+    Setting("reproductions.download", "on",
             "Whether the server hands held PDFs to members. Set to off where members may"
             " not receive them; full texts stay searchable. Takes effect at once.",
             lambda v: v in ("on", "off"), "on or off", effect=AT_ONCE),
-    Setting("files.pdf_storage", "all",
+    Setting("reproductions.storage", "all",
             "Which uploaded PDFs the server keeps once their full text is made: all, open"
             " (only those of publications with an open licence) or off (none). A PDF"
             " that is not kept is deleted when its passages are stored; the full text"
             " stays. Applies to PDFs processed from then on; `scriptorium files discard`"
             " deletes the held PDFs the setting does not keep.",
             lambda v: v in ("all", "open", "off"), "all, open or off", effect=AT_ONCE),
-    Setting("files.pdf_upload", "on",
+    Setting("reproductions.upload", "on",
             "Whether the server accepts PDFs from members (donations). Takes effect at"
             " once.", lambda v: v in ("on", "off"), "on or off", effect=AT_ONCE),
     Setting("embedding.batch_size", 32,
@@ -232,6 +232,9 @@ SETTINGS: tuple[Setting, ...] = (
 )
 _BY_NAME = {s.name: s for s in SETTINGS}
 RETIRED = {"login.keys"}  # settings of earlier versions: ignored where a file still names them
+# Settings that were renamed: a file that still uses the old name sets the new one.
+RENAMED = {"files.pdf_storage": "reproductions.storage", "files.pdf_upload": "reproductions.upload",
+           "files.pdf_download": "reproductions.download"}
 
 
 class Settings:
@@ -287,6 +290,10 @@ def _read(path: Path) -> dict[str, str | int]:
             name = f"{section}.{key}"
             if name in RETIRED:
                 continue
+            if name in RENAMED:
+                if RENAMED[name] in values:  # the new name, where the file has both, stands
+                    continue
+                name = RENAMED[name]
             if name not in _BY_NAME:
                 raise SettingsError(f"{path}: unknown setting {name!r}")
             values[name] = _valid(_BY_NAME[name], value)

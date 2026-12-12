@@ -98,5 +98,5 @@ def activity(conn: psycopg.Connection) -> list[dict]:
         "   FROM usage_log WHERE member IS NOT NULL GROUP BY member) u ON u.member = m.id"
         " LEFT JOIN (SELECT member, count(*) AS uploads,"
         "   count(*) FILTER (WHERE status = 'done' AND summary LIKE 'stored:%') AS stored"
-        "   FROM jobs WHERE kind = 'fulltext' AND member IS NOT NULL GROUP BY member) j"
+        "   FROM jobs WHERE kind = 'extraction' AND member IS NOT NULL GROUP BY member) j"
         "   ON j.member = m.id ORDER BY m.id").fetchall()

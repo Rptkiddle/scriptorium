@@ -40,7 +40,7 @@ def test_a_new_record_becomes_an_item_with_its_fields(db):
     assert row["abstract"] == "What we found." and row["category"] == "Journals"
     assert row["citation_key"] == "terpstraEchoChambersRevisited2026"
     assert row["data"] == {"publicationTitle": "Journal of Tests", "volume": "12"}
-    assert row["embedding"] is None and row["has_fulltext"] is False
+    assert row["embedding"] is None and row["has_extractions"] is False
     venue = db.execute("SELECT name FROM venues WHERE id = %s", (row["venue_id"],)).fetchone()
     assert venue["name"] == "Journal of Tests"
     assert to_record(row)["publicationTitle"] == "Journal of Tests"

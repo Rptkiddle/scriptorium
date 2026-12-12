@@ -5,7 +5,7 @@ the publication carries an open licence: a Creative Commons licence or a
 public-domain dedication, as the source records it for the publication's
 primary location (table item_licences). Every other full text is closed:
 a member reads it only after uploading a PDF of that publication (table
-fulltext_access). An item whose licence has not been read counts as closed.
+extraction_access). An item whose licence has not been read counts as closed.
 
 Which licences count as open is the institution's policy: the setting
 licences.open, a list of licence names as the source gives them. The
@@ -45,8 +45,8 @@ def open_licences() -> tuple[str, ...]:
 _READER = "nullif(current_setting('scriptorium.reader', true), '')::bigint"
 _OPEN = ("EXISTS (SELECT 1 FROM item_licences l WHERE l.item = i.key AND l.licence = ANY("
          "string_to_array(nullif(current_setting('scriptorium.open_licences', true), ''), ',')))")
-_GRANTED = f"EXISTS (SELECT 1 FROM fulltext_access a WHERE a.item = i.key AND a.member = {_READER})"
-READABLE = f"(i.has_fulltext AND ({_OPEN} OR {_GRANTED}))"
+_GRANTED = f"EXISTS (SELECT 1 FROM extraction_access a WHERE a.item = i.key AND a.member = {_READER})"
+READABLE = f"(i.has_extractions AND ({_OPEN} OR {_GRANTED}))"
 
 
 def as_reader(conn: psycopg.Connection, member: int | None) -> None:
@@ -78,28 +78,28 @@ def is_open(conn: psycopg.Connection, key: str) -> bool:
 def granted(conn: psycopg.Connection, key: str, member: int | None) -> bool:
     """Whether the member earned access to the item's full text."""
     return member is not None and conn.execute(
-        "SELECT 1 FROM fulltext_access WHERE item = %s AND member = %s",
+        "SELECT 1 FROM extraction_access WHERE item = %s AND member = %s",
         (key, member)).fetchone() is not None
 
 
 def grant(conn: psycopg.Connection, key: str, member: int | None, how: str) -> None:
     """Give the member access to the item's full text; the first grant stands."""
     if member is not None:
-        conn.execute("INSERT INTO fulltext_access (item, member, how) VALUES (%s, %s, %s)"
+        conn.execute("INSERT INTO extraction_access (item, member, how) VALUES (%s, %s, %s)"
                      " ON CONFLICT DO NOTHING", (key, member, how))
 
 
 def state(conn: psycopg.Connection, key: str, member: int | None) -> dict:
-    """What an item's full text is to a member: {"licence", "fulltext"},
+    """What an item's full text is to a member: {"licence", "extractions"},
     fulltext being "open" (open licence), "yours" (the member uploaded a
     PDF of it), "closed" (held; readable after the member uploads a PDF of
     this publication) or None (no full text held)."""
     row = conn.execute(
-        "SELECT i.has_fulltext, l.licence FROM items i LEFT JOIN item_licences l ON l.item = i.key"
+        "SELECT i.has_extractions, l.licence FROM items i LEFT JOIN item_licences l ON l.item = i.key"
         " WHERE i.key = %s", (key,)).fetchone()
-    if row is None or not row["has_fulltext"]:
-        return {"licence": row["licence"] if row else None, "fulltext": None}
+    if row is None or not row["has_extractions"]:
+        return {"licence": row["licence"] if row else None, "extractions": None}
     if row["licence"] in open_licences():
-        return {"licence": row["licence"], "fulltext": "open"}
+        return {"licence": row["licence"], "extractions": "open"}
     return {"licence": row["licence"],
-            "fulltext": "yours" if granted(conn, key, member) else "closed"}
+            "extractions": "yours" if granted(conn, key, member) else "closed"}

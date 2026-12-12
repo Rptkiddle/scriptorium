@@ -21,11 +21,11 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from scriptorium_server import (__version__, adminmenu, auth, endpoint, exchange, files, links,
+from scriptorium_server import (__version__, adminmenu, auth, endpoint, exchange, reproductions, links,
                                 members, notice, oidc, retrieval, web)
 from scriptorium_server import login as member_login
 from scriptorium_server import collections as member_collections
-from scriptorium_server.filestore import FileStore
+from scriptorium_server.reproduction_store import ReproductionStore
 from scriptorium_server.embedding import Embedder
 from scriptorium_server import access
 from scriptorium_server import settings as settings_module
@@ -48,7 +48,7 @@ class Filters(_Body):
     publishers: list[str] | None = None
     categories: list[str] | None = None
     types: list[str] | None = Field(None, description="journalArticle, conferencePaper, preprint, ...")
-    has_fulltext: bool | None = None
+    has_extractions: bool | None = None
     added_since: str | None = Field(None, description="YYYY-MM-DD.")
     provenance: list[str] | None = Field(None, description="venue, pdf_upload, activity.")
     item_keys: list[str] | None = Field(None, description="Only these items (a set sent back).")
@@ -242,7 +242,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
     app = FastAPI(title="Scriptorium", version=__version__, docs_url=None, redoc_url=None,
                   openapi_url=None, lifespan=mcp_app.lifespan)
     data = Path(str(settings["data.folder"]))
-    store = FileStore(data)
+    store = ReproductionStore(data)
 
     def live() -> Settings:
         """The settings in force now: the limits and switches take effect
@@ -483,8 +483,8 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         """Whether the server answers, and the size of the collection."""
         def run(conn, member):
             return {"status": "ok", "server": __version__, "api": API_VERSION,
-                    "pdf_download": switched_on("files.pdf_download"),
-                    "pdf_upload": switched_on("files.pdf_upload"),
+                    "pdf_download": switched_on("reproductions.download"),
+                    "pdf_upload": switched_on("reproductions.upload"),
                     "admin": bool(member.get("admin")),
                     **retrieval.collection_size(conn)}
         return serve(request, "health", {}, run)
@@ -583,7 +583,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
 
     def uploads_left(conn, member_id: int) -> int:
         """How many more PDFs the member may upload today."""
-        sent = conn.execute("SELECT count(*) AS n FROM jobs WHERE kind = 'fulltext' AND member = %s"
+        sent = conn.execute("SELECT count(*) AS n FROM jobs WHERE kind = 'extraction' AND member = %s"
                             " AND created_at > now() - interval '1 day'", (member_id,)).fetchone()["n"]
         return limit("uploads_per_day") - sent
 
@@ -593,7 +593,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         it acts for this member, takes the number of files asked for, and
         lasts half an hour."""
         def run(conn, member):
-            if not switched_on("files.pdf_upload"):
+            if not switched_on("reproductions.upload"):
                 raise auth.Refused(403, "this server does not accept donated PDFs at present")
             left = uploads_left(conn, member["id"])
             if left <= 0:
@@ -640,14 +640,14 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
                   "sha256": hashlib.sha256(body).hexdigest()}
 
         def run(conn, member):
-            if not switched_on("files.pdf_upload"):
+            if not switched_on("reproductions.upload"):
                 raise auth.Refused(403, "this server does not accept donated PDFs at present")
             try:
-                return files.receive(conn, body, member["id"], data / "holding", identifier, item)
+                return reproductions.receive(conn, body, member["id"], data / "holding", identifier, item)
             except ValueError as exc:
                 raise auth.Refused(400, str(exc)) from exc
         return await run_in_threadpool(
-            lambda: auth.handle(connect, request, "files/pdf_upload", inputs, run,
+            lambda: auth.handle(connect, request, "reproductions/pdf_upload", inputs, run,
                                 limit("requests_per_minute"), login, member={"id": row["member"]}))
 
     @app.post("/v1/export/link")
@@ -682,7 +682,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
             "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
             "X-Content-Type-Options": "nosniff"})
 
-    @app.post("/v1/files")
+    @app.post("/v1/reproductions")
     async def pdf_upload(request: Request,
                      identifier: str | None = Query(None, description="The PDF's DOI or arXiv ID."),
                      item: str | None = Query(None, description="Or the key of the item it is for.")
@@ -696,7 +696,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         upload_bytes = limit("upload_megabytes") * 1024 * 1024
         declared = request.headers.get("content-length", "")
         too_big = declared.isdigit() and int(declared) > upload_bytes
-        accepted = switched_on("files.pdf_upload")
+        accepted = switched_on("reproductions.upload")
         body = b""
         if accepted and not too_big and await run_in_threadpool(known_member, request):
             chunks, size = [], 0
@@ -719,10 +719,10 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
                 raise auth.Refused(429, f"a member may upload at most {limit('uploads_per_day')}"
                                         " PDFs a day; try again tomorrow")
             try:
-                return files.receive(conn, body, member["id"], data / "holding", identifier, item)
+                return reproductions.receive(conn, body, member["id"], data / "holding", identifier, item)
             except ValueError as exc:
                 raise auth.Refused(400, str(exc)) from exc
-        return await run_in_threadpool(serve, request, "files/pdf_upload", inputs, run)
+        return await run_in_threadpool(serve, request, "reproductions/pdf_upload", inputs, run)
 
     def known_member(request: Request) -> bool:
         with connect() as conn:
@@ -733,37 +733,37 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
                 return False
             return True
 
-    @app.get("/v1/files/held")
+    @app.get("/v1/reproductions/held")
     def held(request: Request) -> Any:
         """Every item with a held PDF (key, DOI, arXiv ID, MD5 of each PDF as
         uploaded), for comparing locally before uploading."""
         def run(conn, member):
-            reply = files.held(conn)
+            reply = reproductions.held(conn)
             response = JSONResponse(reply)
             response.logged = {"count": reply["count"]}
             return response
-        return serve(request, "files/held", {}, run)
+        return serve(request, "reproductions/held", {}, run)
 
     @app.get("/v1/pdf_uploads")
     def pdf_uploads(request: Request, count: int = Query(50, ge=1), offset: int = Query(0, ge=0)) -> Any:
         """The member's own PDF uploads, newest first, with their state."""
         def run(conn, member):
             auth.check_limit(count, limit("per_request"), "pdf_uploads")
-            return files.pdf_uploads(conn, member["id"], count, offset)
+            return reproductions.pdf_uploads(conn, member["id"], count, offset)
         return serve(request, "pdf_uploads", {"count": count, "offset": offset}, run)
 
-    @app.get("/v1/files/{key}")
+    @app.get("/v1/reproductions/{key}")
     def download(key: str, request: Request) -> Any:
         """The held PDF of an item (key or citation key)."""
         def run(conn, member):
-            if not switched_on("files.pdf_download"):
+            if not switched_on("reproductions.download"):
                 raise auth.Refused(403, "this server does not hand out PDFs at present; the"
                                         " full texts it holds stay searchable")
             try:
-                found = files.held_file(conn, key, store, member["id"])
-            except files.NotHeld as exc:
+                found = reproductions.held_file(conn, key, store, member["id"])
+            except reproductions.NotHeld as exc:
                 raise auth.Refused(404, str(exc)) from exc
-            except files.Closed as exc:
+            except reproductions.Closed as exc:
                 raise auth.Refused(403, str(exc)) from exc
             name = f"{found['citation_key'] or found['key']}.pdf"
             response = FileResponse(found["path"], media_type="application/pdf", filename=name,
@@ -771,7 +771,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
             response.logged = {"key": found["key"], "sha256": found["sha256"],
                                "bytes": found["bytes"]}
             return response
-        return serve(request, "files/download", {"key": key}, run)
+        return serve(request, "reproductions/download", {"key": key}, run)
 
     # -- collections ---------------------------------------------------------------
     # A member's own lists of items; no member sees another's.

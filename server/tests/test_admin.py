@@ -80,12 +80,12 @@ def test_subscribing_to_a_venue_items_already_use_keeps_its_row(run, db):
 
 
 def test_jobs_list_shows_failures(run, db, tmp_path):
-    jobs.enqueue(db, "fulltext", {"file": "a.pdf"})
-    jobs.enqueue(db, "fulltext", {"file": "b.pdf"})
+    jobs.enqueue(db, "extraction", {"file": "a.pdf"})
+    jobs.enqueue(db, "extraction", {"file": "b.pdf"})
     jobs.finish(db, jobs.claim(db, tmp_path), error="ValueError: wrong paper\nmore detail")
     listing = run("jobs", "list").output
     assert listing.splitlines()[0] == "1 failed, 1 waiting"
-    assert "1\tfulltext\tfailed" in listing and listing.count("ValueError: wrong paper") == 1
+    assert "1\textraction\tfailed" in listing and listing.count("ValueError: wrong paper") == 1
     assert "more detail" not in listing
     only_failed = run("jobs", "list", "--status", "failed").output
     assert "waiting\t" not in only_failed.split("\n", 1)[1]
@@ -140,7 +140,7 @@ def test_a_failed_job_can_be_retried(run, db, tmp_path, monkeypatch):
 def test_the_worker_knows_the_fulltext_job(run):
     from scriptorium_server import settings
 
-    assert "fulltext" in admin.job_handlers(settings.load())
+    assert "extraction" in admin.job_handlers(settings.load())
 
 
 def test_clean_stamps_reports_without_apply(run, db, tmp_path):
@@ -156,7 +156,7 @@ def test_clean_stamps_reports_without_apply(run, db, tmp_path):
 
 
 def test_a_rejected_donation_is_not_retried(run, db):
-    job_id = jobs.enqueue(db, "fulltext", {})
+    job_id = jobs.enqueue(db, "extraction", {})
     db.execute("UPDATE jobs SET status = 'failed', error = 'Rejected: not kept: wrong paper'")
     db.commit()
     result = run("jobs", "retry", str(job_id))

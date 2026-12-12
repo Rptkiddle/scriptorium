@@ -56,7 +56,7 @@ class Registry:
 def world(db, empty_schema, tmp_path):
     """A collection, two members, and a client holding the first member's login."""
     keys = [admit(db, p, "venue")[0] for p in PAPERS]
-    db.execute("UPDATE items SET has_fulltext = true WHERE key = %s", (keys[0],))
+    db.execute("UPDATE items SET has_extractions = true WHERE key = %s", (keys[0],))
     db.execute("INSERT INTO item_licences (item, licence) VALUES (%s, 'cc-by')", (keys[0],))  # open to all
     db.cursor().executemany(
         "INSERT INTO passages (item, idx, part, pages, text, artefact) VALUES (%s, %s, 'body', %s, %s, %s)",
@@ -101,7 +101,7 @@ def test_nothing_is_served_without_a_login(world):
     reply = world.client.get("/v1/health")
     assert reply.json() == {"status": "ok", "server": "0.1.0", "api": 1,
                             "pdf_download": True, "pdf_upload": True,
-                            "admin": False, "items": 5, "fulltexts": 1}
+                            "admin": False, "items": 5, "extractions": 1}
     assert [r["request"] for r in log(world)][-1] == "health"
 
 
@@ -205,7 +205,7 @@ def test_filters_combine_with_and(world):
     assert total(years=[2021], types=["journalArticle"]) == 1  # all across filters
     assert total(authors=["Terpstra"], year_from=2023) == 1
     assert total(venues=["journal of tests"]) == 4 and total(categories=["Proceedings"]) == 1
-    assert total(has_fulltext=True) == 1 and total(provenance=["pdf_upload"]) == 0
+    assert total(has_extractions=True) == 1 and total(provenance=["pdf_upload"]) == 0
     assert total(item_keys=world.keys[:2], year_to=2021) == 1
     assert total(added_since="2020-01-01") == 5 and total(added_since="2999-01-01") == 0
     assert total(authors_all=["Terpstra", "Kiddle"]) == 0
@@ -326,8 +326,8 @@ def test_lookup_with_registry_down_admits_nothing(world):
 
 def test_item_in_full_by_either_key(world):
     full = world.client.get(f"/v1/items/{world.keys[0]}").json()
-    assert full["details"]["volume"] == "12" and full["passages"] == 3 and full["pdf_held"] is False
-    assert full["licence"] == "cc-by" and full["fulltext"] == "open"
+    assert full["details"]["volume"] == "12" and full["passages"] == 3 and full["reproduction_held"] is False
+    assert full["licence"] == "cc-by" and full["extractions"] == "open"
     assert full["creators"][0]["lastName"] == "van Aalst" and full["provenance"] == "venue"
     assert world.client.get(f"/v1/items/{full['citation_key']}").json()["key"] == world.keys[0]
     missing = world.client.get("/v1/items/NOPE")

@@ -14,8 +14,8 @@ from fastapi.testclient import TestClient
 from scriptorium_server import db as database, jobs, members, settings
 from scriptorium_server.api import create_app
 from scriptorium_server.embedding import FakeEmbedder
-from scriptorium_server.filestore import FileStore
-from scriptorium_server.fulltext import Context, process
+from scriptorium_server.reproduction_store import ReproductionStore
+from scriptorium_server.extraction import Context, process
 from scriptorium_server.items import admit
 from scriptorium_server.tei import TeiStore
 
@@ -66,19 +66,19 @@ def world(db, empty_schema, tmp_path):
         return TestClient(app, headers=provider.headers(name))
 
     ctx = Context(grobid=FakeGrobid(), tei=TeiStore(tmp_path / "data" / "tei"),
-                  files=FileStore(tmp_path / "data"), embedder=FakeEmbedder())
+                  reproductions=ReproductionStore(tmp_path / "data"), embedder=FakeEmbedder())
 
     def work():
         jobs.run_worker(db, tmp_path / "data" / "runs",
-                        {"fulltext": lambda conn, job: process(conn, job, ctx)}, until_idle=True)
+                        {"extraction": lambda conn, job: process(conn, job, ctx)}, until_idle=True)
 
     return type("World", (), {"ada": client(ada), "grace": client(grace), "db": db, "key": key,
                               "settings_path": path,
-                              "work": staticmethod(work), "store": ctx.files})
+                              "work": staticmethod(work), "store": ctx.reproductions})
 
 
 def pdf_upload(client, data, **params):
-    return client.post("/v1/files", content=data, params=params,
+    return client.post("/v1/reproductions", content=data, params=params,
                        headers={"Content-Type": "application/pdf"})
 
 
@@ -131,8 +131,8 @@ def test_a_rejected_donation_shows_its_reason(world):
 def test_download_saves_the_same_bytes(world):
     pdf_upload(world.ada, pdf_bytes(), identifier="10.1000/abc")
     world.work()
-    sha = world.db.execute("SELECT sha256 FROM files").fetchone()["sha256"]
-    reply = world.ada.get(f"/v1/files/{world.key}")
+    sha = world.db.execute("SELECT sha256 FROM reproductions").fetchone()["sha256"]
+    reply = world.ada.get(f"/v1/reproductions/{world.key}")
     assert reply.status_code == 200 and reply.headers["content-type"] == "application/pdf"
     assert reply.content == world.store.path(sha).read_bytes()
     assert reply.headers["x-scriptorium-sha256"] == sha
@@ -141,18 +141,18 @@ def test_download_saves_the_same_bytes(world):
 
 
 def test_download_of_an_item_without_a_pdf_says_so(world):
-    world.db.execute("UPDATE items SET has_fulltext = true")
+    world.db.execute("UPDATE items SET has_extractions = true")
     world.db.commit()
-    reply = world.ada.get(f"/v1/files/{world.key}")
+    reply = world.ada.get(f"/v1/reproductions/{world.key}")
     assert reply.status_code == 404 and "has not been donated yet" in reply.json()["error"]
-    assert world.ada.get("/v1/files/NOSUCHKEY").status_code == 404
+    assert world.ada.get("/v1/reproductions/NOSUCHKEY").status_code == 404
 
 
 def test_held_lists_pdfs_and_the_log_keeps_only_the_count(world):
-    assert world.ada.get("/v1/files/held").json() == {"count": 0, "items": []}
+    assert world.ada.get("/v1/reproductions/held").json() == {"count": 0, "items": []}
     pdf_upload(world.ada, pdf_bytes(), identifier="10.1000/abc")
     world.work()
-    held = world.ada.get("/v1/files/held").json()
+    held = world.ada.get("/v1/reproductions/held").json()
     assert held["count"] == 1 and held["items"][0]["doi"] == "10.1000/abc"
     assert len(held["items"][0]["md5"]) == 1
     assert last_log(world.db)["reply"] == {"count": 1}
@@ -182,20 +182,20 @@ def test_a_closed_full_text_is_read_only_by_the_member_who_uploaded_it(world):
     assert world.ada.post("/v1/search/passages", json=SEARCH).json()["passages"]
     assert world.grace.post("/v1/search/passages", json=SEARCH).json() == {"passages": []}
     mine = world.ada.get(f"/v1/items/{world.key}").json()
-    assert mine["fulltext"] == "yours" and mine["has_fulltext"] is True and mine["passages"] > 0
+    assert mine["extractions"] == "yours" and mine["has_extractions"] is True and mine["passages"] > 0
     theirs = world.grace.get(f"/v1/items/{world.key}").json()
-    assert theirs["fulltext"] == "closed" and theirs["has_fulltext"] is False
-    assert theirs["passages"] == 0 and theirs["pdf_held"] is True and theirs["licence"] is None
+    assert theirs["extractions"] == "closed" and theirs["has_extractions"] is False
+    assert theirs["passages"] == 0 and theirs["reproduction_held"] is True and theirs["licence"] is None
 
     def total(client):
-        return client.post("/v1/items", json={"filters": {"has_fulltext": True},
+        return client.post("/v1/items", json={"filters": {"has_extractions": True},
                                               "count": 0}).json()["total"]
     assert total(world.ada) == 1 and total(world.grace) == 0
-    facet = world.grace.post("/v1/facets", json={"field": "has_fulltext"}).json()["values"]
+    facet = world.grace.post("/v1/facets", json={"field": "has_extractions"}).json()["values"]
     assert facet == [{"value": "false", "items": 1}]
-    listed = world.grace.post("/v1/items", json={"fields": ["key", "has_fulltext"]}).json()["items"]
-    assert listed == [{"key": world.key, "has_fulltext": False}]
-    refused = world.grace.get(f"/v1/files/{world.key}")
+    listed = world.grace.post("/v1/items", json={"fields": ["key", "has_extractions"]}).json()["items"]
+    assert listed == [{"key": world.key, "has_extractions": False}]
+    refused = world.grace.get(f"/v1/reproductions/{world.key}")
     assert refused.status_code == 403 and "no open licence" in refused.json()["error"]
 
 
@@ -205,11 +205,11 @@ def test_an_open_licence_opens_a_full_text_to_every_member(world):
     open_licence(world, "cc-by-nc-nd")
     assert world.grace.post("/v1/search/passages", json=SEARCH).json()["passages"]
     seen = world.grace.get(f"/v1/items/{world.key}").json()
-    assert seen["fulltext"] == "open" and seen["licence"] == "cc-by-nc-nd" and seen["passages"] > 0
-    assert world.grace.get(f"/v1/files/{world.key}").status_code == 200
+    assert seen["extractions"] == "open" and seen["licence"] == "cc-by-nc-nd" and seen["passages"] > 0
+    assert world.grace.get(f"/v1/reproductions/{world.key}").status_code == 200
     open_licence(world, "other-oa")  # names no licence: closed
     assert world.grace.post("/v1/search/passages", json=SEARCH).json() == {"passages": []}
-    assert world.grace.get(f"/v1/files/{world.key}").status_code == 403
+    assert world.grace.get(f"/v1/reproductions/{world.key}").status_code == 403
 
 
 def test_uploading_a_pdf_of_a_held_paper_earns_access_to_its_full_text(world):
@@ -221,23 +221,23 @@ def test_uploading_a_pdf_of_a_held_paper_earns_access_to_its_full_text(world):
     mine = world.grace.get("/v1/pdf_uploads").json()["uploads"][0]
     assert mine["state"] == "already held" and "can now read its full text" in mine["result"]
     assert world.grace.post("/v1/search/passages", json=SEARCH).json()["passages"]
-    assert world.grace.get(f"/v1/items/{world.key}").json()["fulltext"] == "yours"
-    assert world.db.execute("SELECT count(*) AS n FROM files").fetchone()["n"] == 1
-    hows = world.db.execute("SELECT how FROM fulltext_access ORDER BY granted_at").fetchall()
+    assert world.grace.get(f"/v1/items/{world.key}").json()["extractions"] == "yours"
+    assert world.db.execute("SELECT count(*) AS n FROM reproductions").fetchone()["n"] == 1
+    hows = world.db.execute("SELECT how FROM extraction_access ORDER BY granted_at").fetchall()
     assert [r["how"] for r in hows] == ["upload", "repeat upload"]
 
 
 def test_nothing_is_received_or_served_without_a_key(world, tmp_path):
     anonymous = TestClient(world.ada.app)
     assert pdf_upload(anonymous, pdf_bytes(), identifier="10.1000/abc").status_code == 401
-    for path in ("/v1/files/held", "/v1/pdf_uploads", f"/v1/files/{world.key}"):
+    for path in ("/v1/reproductions/held", "/v1/pdf_uploads", f"/v1/reproductions/{world.key}"):
         assert anonymous.get(path).status_code == 401
     assert not (tmp_path / "data" / "holding").exists()
     assert world.db.execute("SELECT count(*) AS n FROM jobs").fetchone()["n"] == 0
 
 
 def test_a_declared_size_over_the_limit_is_refused_unread(world):
-    reply = world.ada.post("/v1/files", content=b"%PDF-", params={"identifier": "10.1000/abc"},
+    reply = world.ada.post("/v1/reproductions", content=b"%PDF-", params={"identifier": "10.1000/abc"},
                            headers={"Content-Type": "application/pdf",
                                     "Content-Length": str(50 * 1024 * 1024)})
     assert reply.status_code == 413
@@ -252,7 +252,7 @@ def test_a_pdf_without_a_doi_is_matched_by_its_title(world):
 
 
 def test_a_failed_donation_tells_the_member_plainly(world):
-    world.db.execute("INSERT INTO jobs (kind, payload, member, status, error) SELECT 'fulltext',"
+    world.db.execute("INSERT INTO jobs (kind, payload, member, status, error) SELECT 'extraction',"
                      " '{}', id, 'failed', 'GrobidUnavailable: GROBID at http://grobid:8070 did not"
                      " answer' FROM members WHERE subject = 'ada'")
     world.db.commit()
@@ -262,12 +262,12 @@ def test_a_failed_donation_tells_the_member_plainly(world):
 
 
 def test_pdf_upload_can_be_switched_off_and_on_while_the_server_runs(world):
-    settings.set_value("files.pdf_upload", "off", world.settings_path)
+    settings.set_value("reproductions.upload", "off", world.settings_path)
     refused = pdf_upload(world.ada, pdf_bytes(), identifier="10.1000/abc")
     assert refused.status_code == 403 and "does not accept donated PDFs" in refused.json()["error"]
     assert world.db.execute("SELECT count(*) AS n FROM jobs").fetchone()["n"] == 0
     assert world.ada.get("/v1/health").json()["pdf_upload"] is False
-    settings.set_value("files.pdf_upload", "on", world.settings_path)
+    settings.set_value("reproductions.upload", "on", world.settings_path)
     assert pdf_upload(world.ada, pdf_bytes(), identifier="10.1000/abc").status_code == 200
     assert world.ada.get("/v1/health").json()["pdf_upload"] is True
 
@@ -275,13 +275,13 @@ def test_pdf_upload_can_be_switched_off_and_on_while_the_server_runs(world):
 def test_pdf_download_can_be_switched_off_and_full_text_search_goes_on(world):
     pdf_upload(world.ada, pdf_bytes(), identifier="10.1000/abc")
     world.work()
-    settings.set_value("files.pdf_download", "off", world.settings_path)
-    refused = world.grace.get(f"/v1/files/{world.key}")
+    settings.set_value("reproductions.download", "off", world.settings_path)
+    refused = world.grace.get(f"/v1/reproductions/{world.key}")
     assert refused.status_code == 403 and "does not hand out PDFs" in refused.json()["error"]
     assert world.grace.get("/v1/health").json()["pdf_download"] is False
     found = world.ada.post("/v1/search/passages", json={"query": "anything"})
     assert found.status_code == 200 and found.json()["passages"]  # the text stays searchable
-    assert world.grace.get("/v1/files/held").json()["count"] == 1  # and uploads can still compare
-    settings.set_value("files.pdf_download", "on", world.settings_path)
-    assert world.ada.get(f"/v1/files/{world.key}").status_code == 200
+    assert world.grace.get("/v1/reproductions/held").json()["count"] == 1  # and uploads can still compare
+    settings.set_value("reproductions.download", "on", world.settings_path)
+    assert world.ada.get(f"/v1/reproductions/{world.key}").status_code == 200
 

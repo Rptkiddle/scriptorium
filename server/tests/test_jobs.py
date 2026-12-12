@@ -14,11 +14,11 @@ def _at(monkeypatch, minute):
 
 def test_new_run_creates_work_folder_and_running_manifest(tmp_path, monkeypatch):
     _at(monkeypatch, 5)
-    run_dir = jobs.new_run(tmp_path, "fulltext", "one-pdf")
-    assert run_dir == tmp_path / "fulltext" / "2026-10-08-090500-one-pdf"
+    run_dir = jobs.new_run(tmp_path, "extraction", "one-pdf")
+    assert run_dir == tmp_path / "extraction" / "2026-10-08-090500-one-pdf"
     assert (run_dir / "work").is_dir()
     m = jobs.read_manifest(run_dir)
-    assert m["kind"] == "fulltext" and m["status"] == "running" and m["finished"] is None
+    assert m["kind"] == "extraction" and m["status"] == "running" and m["finished"] is None
 
 
 def test_new_run_refuses_an_existing_folder(tmp_path, monkeypatch):

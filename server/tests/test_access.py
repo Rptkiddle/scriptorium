@@ -214,7 +214,7 @@ def test_a_caller_that_names_no_member_reads_open_full_texts_only(db):
     keys = [items.insert(db, {"itemType": "journalArticle", "title": f"Paper {n}"}, "venue")
             for n in range(2)]
     for key in keys:
-        db.execute("UPDATE items SET has_fulltext = true WHERE key = %s", (key,))
+        db.execute("UPDATE items SET has_extractions = true WHERE key = %s", (key,))
         db.execute("INSERT INTO passages (item, idx, part, text) VALUES (%s, 0, 'body', %s)",
                    (key, "Echo chambers form when people only read like-minded news."))
     access.record_licence(db, keys[0], "cc-by")
@@ -230,8 +230,8 @@ def test_a_caller_that_names_no_member_reads_open_full_texts_only(db):
     assert found(None) == [keys[0]]
     assert found(member) == sorted(keys)
     assert found(None) == [keys[0]]  # the member named before does not linger
-    assert retrieval.item(db, keys[1])["fulltext"] == "closed"
-    assert retrieval.item(db, keys[1], member)["fulltext"] == "yours"
+    assert retrieval.item(db, keys[1])["extractions"] == "closed"
+    assert retrieval.item(db, keys[1], member)["extractions"] == "yours"
 
 
 # --- full texts held before the rule (migration 0014) -----------------------------
@@ -251,15 +251,18 @@ def test_the_migration_credits_recorded_uploaders_and_seeded_full_texts(db):
                           "pdf_upload", ada)
     surveilled = items.insert(db, {"itemType": "journalArticle", "title": "Surveilled, text seeded"},
                              "venue")
-    db.execute("UPDATE items SET has_fulltext = true")
-    db.execute("INSERT INTO files (sha256, item, bytes, uploaded_by) VALUES ('s1', %s, 1, %s)",
+    db.execute("UPDATE items SET has_extractions = true")
+    db.execute("INSERT INTO reproductions (sha256, item, bytes, uploaded_by) VALUES ('s1', %s, 1, %s)",
                (uploaded, ada))
-    db.execute("INSERT INTO files (sha256, item, bytes) VALUES ('s2', %s, 1)", (surveilled,))
+    db.execute("INSERT INTO reproductions (sha256, item, bytes) VALUES ('s2', %s, 1)", (surveilled,))
     sql = dict(database.migration_files())["0014_fulltext_access.sql"]
-    for statement in sql.split(";"):
+    for statement in sql.split(";"):  # the statements as written then, in today's names (0015)
         if "INSERT INTO fulltext_access" in statement:
+            for then, now in (("fulltext_access", "extraction_access"), ("has_fulltext", "has_extractions"),
+                              ("FROM files", "FROM reproductions")):
+                statement = statement.replace(then, now)
             db.execute(statement)
-    rows = db.execute("SELECT item, member, how FROM fulltext_access ORDER BY how").fetchall()
+    rows = db.execute("SELECT item, member, how FROM extraction_access ORDER BY how").fetchall()
     assert [(r["item"], r["member"], r["how"]) for r in rows] == [
         (seeded, ada, "seed"), (uploaded, ada, "upload")]  # Grace's lookup earns nothing
 
@@ -318,7 +321,7 @@ def test_an_item_that_only_another_version_answers_for_is_read_once(db, monkeypa
 def test_the_open_licences_are_the_institutions_policy(db):
     key = items.insert(db, {"itemType": "journalArticle", "title": "Non-commercial, no derivatives",
                             "DOI": "10.1234/ncnd"}, "venue")
-    db.execute("UPDATE items SET has_fulltext = true WHERE key = %s", (key,))
+    db.execute("UPDATE items SET has_extractions = true WHERE key = %s", (key,))
     access.record_licence(db, key, "cc-by-nc-nd")
     db.commit()
 
@@ -331,7 +334,7 @@ def test_the_open_licences_are_the_institutions_policy(db):
         assert access.is_open(db, key) and readable()
         access.configure(lambda: ("cc-by",))  # the policy narrows: the licence stays, the item closes
         assert not access.is_open(db, key) and not readable()
-        assert access.state(db, key, None) == {"licence": "cc-by-nc-nd", "fulltext": "closed"}
+        assert access.state(db, key, None) == {"licence": "cc-by-nc-nd", "extractions": "closed"}
         access.configure(lambda: ())
         assert not readable()
     finally:
@@ -340,7 +343,7 @@ def test_the_open_licences_are_the_institutions_policy(db):
 
 def test_nothing_is_readable_where_no_reader_was_named(db):
     key = items.insert(db, {"itemType": "journalArticle", "title": "Open", "DOI": "10.1234/o"}, "venue")
-    db.execute("UPDATE items SET has_fulltext = true WHERE key = %s", (key,))
+    db.execute("UPDATE items SET has_extractions = true WHERE key = %s", (key,))
     access.record_licence(db, key, "cc-by")
     db.commit()
     assert not db.execute(f"SELECT {access.READABLE} AS r FROM items i WHERE i.key = %s",

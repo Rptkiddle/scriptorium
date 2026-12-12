@@ -68,11 +68,11 @@ def overview(conn: psycopg.Connection, current: settings.Settings, device: str =
     """The state of the server on one page."""
     now = now or datetime.datetime.now()
     size = conn.execute(
-        "SELECT count(*) AS items, count(*) FILTER (WHERE has_fulltext) AS fulltexts,"
+        "SELECT count(*) AS items, count(*) FILTER (WHERE has_extractions) AS extractions,"
         " count(*) FILTER (WHERE added_at > now() - interval '7 days') AS added_7_days"
         " FROM items").fetchone()
     uploads = {r["status"]: r["n"] for r in conn.execute(
-        "SELECT status, count(*) AS n FROM jobs WHERE kind = 'fulltext' GROUP BY status")}
+        "SELECT status, count(*) AS n FROM jobs WHERE kind = 'extraction' GROUP BY status")}
     use = conn.execute(
         "SELECT count(*) FILTER (WHERE at > now() - interval '1 day') AS day,"
         " count(*) FILTER (WHERE at > now() - interval '7 days') AS week,"

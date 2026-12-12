@@ -75,7 +75,7 @@ def page_count(path: Path) -> int:
         raise UnreadablePdf(f"{type(exc).__name__}: {exc}") from exc
 
 
-class FileStore:
+class ReproductionStore:
     """PDFs by content hash under <root>/pdfs/."""
 
     def __init__(self, root: Path):

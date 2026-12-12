@@ -5,7 +5,7 @@ ready to be sent. The caller says how many results, which fields and in
 what order; nothing here keeps results between requests. No reply holds a
 member's name or number: provenance is given by its kind only.
 
-"Full text" in a reply, a filter or a facet (has_fulltext) means full text
+"Full text" in a reply, a filter or a facet (has_extractions) means full text
 the asking member may read (access.READABLE): the functions that report it
 take the member and read as that member.
 
@@ -27,7 +27,7 @@ from scriptorium_server.identity import author_names, classify, query_key
 from scriptorium_server.sources.crossref import RegistryUnavailable
 
 FILTERS = ("authors", "authors_all", "years", "year_from", "year_to", "venues", "publishers",
-           "categories", "types", "has_fulltext", "added_since", "provenance", "item_keys",
+           "categories", "types", "has_extractions", "added_since", "provenance", "item_keys",
            "text", "text_in")
 # Where the words of the `text` filter are looked for. The expressions are
 # those of the indexes in migrations/0009_keyword_indexes.sql; "all" also
@@ -43,16 +43,16 @@ KEYWORD_FIELDS = {
     "venue": _VENUE_WORDS,
 }
 FIELDS = ("key", "citation_key", "type", "title", "authors", "year", "date", "venue",
-          "publisher", "category", "doi", "arxiv_id", "abstract", "has_fulltext", "provenance",
+          "publisher", "category", "doi", "arxiv_id", "abstract", "has_extractions", "provenance",
           "added_at", "preprints", "details")
 DEFAULT_FIELDS = ("key", "citation_key", "type", "title", "authors", "year", "venue", "doi",
-                  "has_fulltext")
+                  "has_extractions")
 ORDERS = {"added": "i.added_at DESC, i.key",
           "year": "i.year DESC NULLS LAST, i.added_at DESC, i.key",
           "title": "i.title_norm, i.key"}
 FACETS = {"year": "i.year::text", "venue": "v.name", "publisher": "i.publisher",
           "category": "i.category", "type": "i.type", "provenance": "i.provenance_kind",
-          "has_fulltext": f"{access.READABLE}::text"}
+          "has_extractions": f"{access.READABLE}::text"}
 BIB_FORMATS = ("biblatex", "bibtex")
 _FROM = "FROM items i LEFT JOIN venues v ON v.id = i.venue_id"
 
@@ -85,7 +85,7 @@ def where(filters: dict | None) -> tuple[str, list]:
         sql.append(by_author.format("%s"))
         values.append(query_key(author))
     simple = {"years": "i.year = ANY(%s)", "year_from": "i.year >= %s", "year_to": "i.year <= %s",
-              "types": "i.type = ANY(%s)", "has_fulltext": f"{access.READABLE} = %s",
+              "types": "i.type = ANY(%s)", "has_extractions": f"{access.READABLE} = %s",
               "added_since": "i.added_at >= %s::date", "provenance": "i.provenance_kind = ANY(%s)",
               "item_keys": "i.key = ANY(%s)"}
     for name, condition in simple.items():
@@ -124,7 +124,7 @@ def _item(row: dict, fields: tuple[str, ...]) -> dict:
         "title": row["title"], "authors": author_names(row["creators"]), "year": row["year"],
         "date": row["date"], "venue": row["venue"], "publisher": row["publisher"],
         "category": row["category"], "doi": row["doi"], "arxiv_id": row["arxiv_id"],
-        "abstract": row["abstract"], "has_fulltext": row["has_fulltext"],
+        "abstract": row["abstract"], "has_extractions": row["has_extractions"],
         "provenance": row["provenance_kind"],
         "added_at": row["added_at"].date().isoformat(),
         "preprints": row["other_ids"], "details": row["data"],
@@ -133,7 +133,7 @@ def _item(row: dict, fields: tuple[str, ...]) -> dict:
 
 
 _COLUMNS = ("i.key, i.citation_key, i.type, i.title, i.creators, i.year, i.date, v.name AS venue,"
-            f" i.publisher, i.category, i.doi, i.arxiv_id, i.abstract, {access.READABLE} AS has_fulltext,"
+            f" i.publisher, i.category, i.doi, i.arxiv_id, i.abstract, {access.READABLE} AS has_extractions,"
             " i.provenance_kind, i.added_at, i.other_ids, i.data")
 
 
@@ -171,9 +171,9 @@ def item(conn: psycopg.Connection, key: str, member: int | None = None) -> dict 
         return None
     extra = conn.execute(
         "SELECT (SELECT count(*) FROM passages WHERE item = %(k)s) AS passages,"
-        " EXISTS (SELECT 1 FROM files WHERE item = %(k)s) AS pdf_held", {"k": row["key"]}).fetchone()
+        " EXISTS (SELECT 1 FROM reproductions WHERE item = %(k)s) AS reproduction_held", {"k": row["key"]}).fetchone()
     state = access.state(conn, row["key"], member)
-    if state["fulltext"] not in ("open", "yours"):
+    if state["extractions"] not in ("open", "yours"):
         extra["passages"] = 0
     return {**_item(row, FIELDS), "creators": row["creators"], **extra, **state}
 
@@ -425,6 +425,6 @@ def bibtex(conn: psycopg.Connection, keys: list[str], fmt: str = "biblatex",
 
 
 def collection_size(conn: psycopg.Connection) -> dict:
-    row = conn.execute("SELECT count(*) AS items, count(*) FILTER (WHERE has_fulltext)"
-                       " AS fulltexts FROM items").fetchone()
+    row = conn.execute("SELECT count(*) AS items, count(*) FILTER (WHERE has_extractions)"
+                       " AS extractions FROM items").fetchone()
     return dict(row)
