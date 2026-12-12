@@ -139,6 +139,11 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("limits.upload_megabytes", 100,
             "The largest PDF a member may upload, in megabytes.", _between(1, 2000),
             "a whole number from 1 to 2000", effect=AT_ONCE),
+    Setting("limits.upload_pages", 500,
+            "The most pages an uploaded PDF may have. A longer PDF is not read: no full"
+            " text is made from it, and the member is told why. Its publication is still"
+            " added when the upload names it by a DOI or arXiv ID.", _between(1, 100_000),
+            "a whole number from 1 to 100000", effect=AT_ONCE),
     Setting("limits.uploads_per_day", 500,
             "The most PDFs one member may upload in a day.", _between(1, 100_000),
             "a whole number from 1 to 100000", effect=AT_ONCE),

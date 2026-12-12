@@ -65,7 +65,9 @@ def job_handlers(current: settings.Settings) -> dict[str, jobs.Handler]:
 
     def run_fulltext(conn, job):
         ctx = worker_context(conn, current, context)
-        ctx.pdf_storage = str(settings.load(current.path)["files.pdf_storage"])
+        now = settings.load(current.path)
+        ctx.pdf_storage = str(now["files.pdf_storage"])
+        ctx.max_pages = int(now["limits.upload_pages"])
         return fulltext.process(conn, job, ctx)
 
     def run_backfill(conn, job):
