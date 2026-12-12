@@ -166,7 +166,7 @@
     <p>Scriptorium is a shared literature collection for the 
       <a href="https://societal-analytics.nl">Societal Analytics Lab</a>. It holds the
       publications of the journals, proceedings and preprint servers we follow, with their
-      abstracts, and the full text of many of them. Members' agents search it to find,
+      abstracts, and the extractions of many of them. Members' agents search it to find,
       read and cite literature.</p>
 
     <div class="signin" id="signin">
@@ -453,7 +453,7 @@
   function articleRow(item) {
     const li = el("li");
     const meta = [authors(item.authors), item.year, item.venue,
-                  item.has_extractions && "full text"].filter(Boolean).join(" · ");
+                  item.has_extractions && "extractions"].filter(Boolean).join(" · ");
     li.append(
       el("button", { type: "button", className: "title", "aria-expanded": "false",
                      on: { click: (e) => toggleDetail(li, item.key, e.currentTarget) } }, item.title),

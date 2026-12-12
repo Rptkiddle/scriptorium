@@ -758,7 +758,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         def run(conn, member):
             if not switched_on("reproductions.download"):
                 raise auth.Refused(403, "this server does not hand out PDFs at present; the"
-                                        " full texts it holds stay searchable")
+                                        " extractions it holds stay searchable")
             try:
                 found = reproductions.held_file(conn, key, store, member["id"])
             except reproductions.NotHeld as exc:

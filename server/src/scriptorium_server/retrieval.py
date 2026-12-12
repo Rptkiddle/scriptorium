@@ -5,7 +5,7 @@ ready to be sent. The caller says how many results, which fields and in
 what order; nothing here keeps results between requests. No reply holds a
 member's name or number: provenance is given by its kind only.
 
-"Full text" in a reply, a filter or a facet (has_extractions) means full text
+"Extractions" in a reply, a filter or a facet (has_extractions) means extractions
 the asking member may read (access.READABLE): the functions that report it
 take the member and read as that member.
 
@@ -161,7 +161,7 @@ def list_items(conn: psycopg.Connection, filters: dict | None = None, count: int
 
 def item(conn: psycopg.Connection, key: str, member: int | None = None) -> dict | None:
     """One item in full, by item key or citation key, with its licence,
-    what its full text is to the member ("open", "yours", "closed" or
+    what its extractions are to the member ("open", "yours", "closed" or
     None), how many passages the member may read and whether its PDF is
     held; None when the item is not held."""
     access.as_reader(conn, member)
@@ -253,7 +253,7 @@ def search_items(conn: psycopg.Connection, embedder: Embedder, query: str,
 def search_passages(conn: psycopg.Connection, embedder: Embedder, query: str,
                     filters: dict | None = None, count: int = 10,
                     phrase: str | None = None, member: int | None = None) -> dict:
-    """Passages of the full texts the member may read nearest the query,
+    """Passages of the extractions the member may read nearest the query,
     within the item filters and, when given, holding the exact phrase:
     {"passages"}, each with its text, part, pages, score and the item it
     belongs to."""

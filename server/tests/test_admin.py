@@ -137,7 +137,7 @@ def test_a_failed_job_can_be_retried(run, db, tmp_path, monkeypatch):
     assert run("jobs", "retry", str(job_id)).exit_code == 1  # only failed jobs
 
 
-def test_the_worker_knows_the_fulltext_job(run):
+def test_the_worker_knows_the_extraction_job(run):
     from scriptorium_server import settings
 
     assert "extraction" in admin.job_handlers(settings.load())

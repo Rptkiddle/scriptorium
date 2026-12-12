@@ -28,7 +28,7 @@ members_app = typer.Typer(no_args_is_help=True, help="Members: list, make an adm
 venues_app = typer.Typer(no_args_is_help=True, help="The venues new items are surveilled from.")
 jobs_app = typer.Typer(no_args_is_help=True, help="Background jobs and their failures.")
 settings_app = typer.Typer(no_args_is_help=True, help="The server's settings.")
-passages_app = typer.Typer(no_args_is_help=True, help="The passages of full texts.")
+passages_app = typer.Typer(no_args_is_help=True, help="The passages of extractions.")
 reproductions_app = typer.Typer(no_args_is_help=True, help="The reproductions (PDFs) held on the server.")
 app.add_typer(members_app, name="members")
 app.add_typer(venues_app, name="venues")
@@ -139,7 +139,7 @@ def surveillance_run(conn, current: settings.Settings, run_dir: Path, *, dry_run
 
 
 def worker_context(conn, current: settings.Settings, made: list):
-    """The full-text job's context, made once (the embedder must be the
+    """The extraction job's context, made once (the embedder must be the
     collection's model revision, which the database records)."""
     from scriptorium_server import extraction
     from scriptorium_server.embedding import RealEmbedder
@@ -470,7 +470,7 @@ def reproductions_discard(
     typer.echo(f"reproductions.storage is {storage}: {counts['held']} PDFs held; "
                + (f"{counts['deleted']} deleted ({size})" if apply
                   else f"{counts['discard']} would be deleted ({size}); run with --apply to delete")
-               + (f"; {counts['kept_without_extractions']} kept because their item has no full text"
+               + (f"; {counts['kept_without_extractions']} kept because their item has no extractions"
                   if counts["kept_without_extractions"] else "") + ".")
 
 

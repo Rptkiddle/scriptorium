@@ -18,7 +18,7 @@ collection already is skipped, so the import can be run again; an item
 whose DOI or arXiv ID another item answers to is skipped and listed.
 
 The PDFs themselves arrive separately (`seed-files`); the import records
-each full text's PDF hash in reproduction_fingerprints so the file is recognised when
+the PDF hash of each item's extractions in reproduction_fingerprints so the file is recognised when
 it comes. Running the import again also restores that record for an item
 already present whose PDF has not arrived, should it be missing.
 """
@@ -242,7 +242,7 @@ def seed(conn: psycopg.Connection, index_path: Path, member_name: str,
 def summary_line(counts: dict) -> str:
     return (f"{counts['created']} of {counts['source']} items created"
             f" ({counts['present']} already present, {len(counts['collisions'])} skipped);"
-            f" {counts['extractions']} full texts, {counts['passages']} passages")
+            f" {counts['extractions']} extractions, {counts['passages']} passages")
 
 
 def report(counts: dict) -> str:

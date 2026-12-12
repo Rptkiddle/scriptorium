@@ -165,7 +165,7 @@ def test_passage_search_finds_donated_text(world):
     assert found["passages"] and found["passages"][0]["item"] == world.key
 
 
-# --- who may read a full text (access.py) --------------------------------------
+# --- who may read extractions (access.py) --------------------------------------
 
 SEARCH = {"query": "zebra crossings"}
 
@@ -212,14 +212,14 @@ def test_an_open_licence_opens_a_full_text_to_every_member(world):
     assert world.grace.get(f"/v1/reproductions/{world.key}").status_code == 403
 
 
-def test_uploading_a_pdf_of_a_held_paper_earns_access_to_its_full_text(world):
+def test_uploading_a_pdf_of_a_held_paper_earns_access_to_its_extractions(world):
     data = pdf_bytes("a")
     pdf_upload(world.ada, data, identifier="10.1000/abc")
     world.work()
     pdf_upload(world.grace, data, identifier="10.1000/abc")  # the very file that is stored
     world.work()
     mine = world.grace.get("/v1/pdf_uploads").json()["uploads"][0]
-    assert mine["state"] == "already held" and "can now read its full text" in mine["result"]
+    assert mine["state"] == "already held" and "can now read its extractions" in mine["result"]
     assert world.grace.post("/v1/search/passages", json=SEARCH).json()["passages"]
     assert world.grace.get(f"/v1/items/{world.key}").json()["extractions"] == "yours"
     assert world.db.execute("SELECT count(*) AS n FROM reproductions").fetchone()["n"] == 1

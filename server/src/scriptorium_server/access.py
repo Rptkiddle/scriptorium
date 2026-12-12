@@ -1,11 +1,21 @@
-"""Who may read a full text.
+"""Who may have what of an item.
 
-A full text (an item's passages and its PDF) is open to every member when
-the publication carries an open licence: a Creative Commons licence or a
-public-domain dedication, as the source records it for the publication's
-primary location (table item_licences). Every other full text is closed:
-a member reads it only after uploading a PDF of that publication (table
-extraction_access). An item whose licence has not been read counts as closed.
+An item has three layers, and each has its own rule:
+
+- Metadata (title, authors, venue, abstract, licence): every member.
+- Extractions (what is extracted from the publication's text: passages
+  and their vectors): open to every member when the publication carries
+  an open licence, as the source records it for the publication's
+  primary location (table item_licences). All other extractions are
+  closed: a member reads them only after uploading a reproduction of that
+  publication (table extraction_access). An item whose licence has not
+  been read counts as closed. The rule is READABLE.
+- Reproductions (copies of the publication itself, such as its PDF):
+  whether the server keeps them and whether it hands them out are
+  settings of their own (reproductions.storage, reproductions.download).
+  The rule for one member and one item is may_receive_reproduction().
+
+The rule for one layer never reads the settings of another.
 
 Which licences count as open is the institution's policy: the setting
 licences.open, a list of licence names as the source gives them. The
@@ -15,7 +25,7 @@ a change of the list takes effect at once and rewrites nothing.
 The rule is one SQL condition, READABLE, on items as `i`. It reads the
 member and the open licences from settings of the transaction, which
 as_reader() sets, so the same text serves as a filter, a result field and
-a facet. Without a reader, only open full texts are readable; in a
+a facet. Without a reader, only open extractions are readable; in a
 transaction where as_reader() was not called, none is.
 """
 
@@ -50,8 +60,8 @@ READABLE = f"(i.has_extractions AND ({_OPEN} OR {_GRANTED}))"
 
 
 def as_reader(conn: psycopg.Connection, member: int | None) -> None:
-    """Name the member the rest of this transaction reads full texts as;
-    None for no member (open full texts only)."""
+    """Name the member the rest of this transaction reads extractions as;
+    None for no member (open extractions only)."""
     conn.execute("SELECT set_config('scriptorium.reader', %s, true),"
                  " set_config('scriptorium.open_licences', %s, true)",
                  ("" if member is None else str(int(member)), ",".join(open_licences())))
@@ -76,24 +86,32 @@ def is_open(conn: psycopg.Connection, key: str) -> bool:
 
 
 def granted(conn: psycopg.Connection, key: str, member: int | None) -> bool:
-    """Whether the member earned access to the item's full text."""
+    """Whether the member earned access to the item's extractions."""
     return member is not None and conn.execute(
         "SELECT 1 FROM extraction_access WHERE item = %s AND member = %s",
         (key, member)).fetchone() is not None
 
 
+def may_receive_reproduction(conn: psycopg.Connection, key: str, member: int | None) -> bool:
+    """Whether a held reproduction of the item may go to the member: its
+    publication carries an open licence, or the member uploaded a
+    reproduction of it. Whether the server hands out reproductions at all
+    is the setting reproductions.download, which the caller checks."""
+    return is_open(conn, key) or granted(conn, key, member)
+
+
 def grant(conn: psycopg.Connection, key: str, member: int | None, how: str) -> None:
-    """Give the member access to the item's full text; the first grant stands."""
+    """Give the member access to the item's extractions; the first grant stands."""
     if member is not None:
         conn.execute("INSERT INTO extraction_access (item, member, how) VALUES (%s, %s, %s)"
                      " ON CONFLICT DO NOTHING", (key, member, how))
 
 
 def state(conn: psycopg.Connection, key: str, member: int | None) -> dict:
-    """What an item's full text is to a member: {"licence", "extractions"},
-    fulltext being "open" (open licence), "yours" (the member uploaded a
+    """What an item's extractions are to a member: {"licence", "extractions"},
+    extractions being "open" (open licence), "yours" (the member uploaded a
     PDF of it), "closed" (held; readable after the member uploads a PDF of
-    this publication) or None (no full text held)."""
+    this publication) or None (no extractions held)."""
     row = conn.execute(
         "SELECT i.has_extractions, l.licence FROM items i LEFT JOIN item_licences l ON l.item = i.key"
         " WHERE i.key = %s", (key,)).fetchone()

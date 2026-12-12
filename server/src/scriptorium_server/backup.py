@@ -7,7 +7,7 @@ A backup is written to the backup folder (setting backup.folder):
                                 manifest.json (written last: a folder
                                 without it is an unfinished backup)
     files/pdfs/, files/tei/     one copy of the held PDFs and the parsed
-                                full texts, added to by each backup
+                                extractions, added to by each backup
 
 The tables are read in one transaction, so a backup is the database as it
 was at one moment while the server keeps running. Run folders older than

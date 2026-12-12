@@ -130,7 +130,7 @@ def test_a_short_title_on_the_front_is_not_enough():
     assert mismatch(tei_of("Data quality in annotation", body=f"{short} {BODY}"), short, CREATORS)
 
 
-# --- the full-text job ---------------------------------------------------------------
+# --- the extraction job ---------------------------------------------------------------
 
 import pikepdf  # noqa: E402
 
@@ -314,12 +314,12 @@ def test_a_misread_doi_and_a_title_no_item_has_is_refused(db, ctx, pdf_upload):
     assert not pdf.exists()
 
 
-# --- who may read the full text an upload brings (access.py) -------------------
+# --- who may read the extractions an upload brings (access.py) -------------------
 
 from scriptorium_server import access  # noqa: E402
 
 
-def test_the_member_whose_pdf_is_stored_may_read_its_full_text(db, ctx, pdf_upload):
+def test_the_member_whose_pdf_is_stored_may_read_its_extractions(db, ctx, pdf_upload):
     key, _ = collection.admit(db, RECORD, "venue")
     ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
     process(db, job({"file": str(pdf_upload()), "item": key}, ada), ctx())
@@ -337,7 +337,7 @@ def test_the_stored_file_sent_again_earns_access_without_a_parse(db, ctx, pdf_up
     again.write_bytes(data)
     grobid = FakeTeiGrobid()
     summary = process(db, job({"file": str(again), "item": key}, grace), ctx(grobid=grobid))
-    assert "can now read its full text" in summary and grobid.calls == []
+    assert "can now read its extractions" in summary and grobid.calls == []
     assert access.granted(db, key, grace) and not again.exists()
     assert db.execute("SELECT count(*) AS n FROM reproductions").fetchone()["n"] == 1
 
@@ -359,7 +359,7 @@ def test_another_copy_earns_access_only_when_it_is_the_publication(db, ctx, pdf_
     right = FakeTeiGrobid()
     summary = process(db, job({"file": str(other("right.pdf")), "item": key}, grace),
                       ctx(grobid=right))
-    assert "can now read its full text" in summary and len(right.calls) == 1
+    assert "can now read its extractions" in summary and len(right.calls) == 1
     assert access.granted(db, key, grace)
     assert db.execute("SELECT count(*) AS n FROM reproductions").fetchone()["n"] == 1
 
@@ -419,7 +419,7 @@ def test_with_storage_off_the_same_file_sent_again_earns_access_without_a_parse(
     grobid = FakeTeiGrobid()
     summary = process(db, job({"file": str(again), "item": key}, grace),
                       storing(ctx(grobid=grobid), "off"))
-    assert summary.startswith("already held") and "can now read its full text" in summary
+    assert summary.startswith("already held") and "can now read its extractions" in summary
     assert grobid.calls == [] and access.granted(db, key, grace) and not again.exists()
     passages_before = db.execute("SELECT count(*) AS n FROM passages").fetchone()["n"]
     wrong = FakeTeiGrobid(tei_of("A model of opinion dynamics", ["Smith"]))
@@ -471,7 +471,7 @@ def test_discard_deletes_the_held_pdfs_the_setting_does_not_keep(db, ctx, pdf_up
     grobid = FakeTeiGrobid()
     summary = process(db, job({"file": str(again), "item": key}, grace),
                       storing(ctx(grobid=grobid), "off"))
-    assert "can now read its full text" in summary and grobid.calls == []
+    assert "can now read its extractions" in summary and grobid.calls == []
 
 
 def test_a_pdf_of_a_book_chapter_is_refused_and_no_item_is_made(db, ctx, pdf_upload):

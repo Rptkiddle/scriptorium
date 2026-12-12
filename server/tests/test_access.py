@@ -1,4 +1,4 @@
-"""Who may read a full text: the licence kept with each item as it comes in,
+"""Who may read extractions: the licence kept with each item as it comes in,
 read from the fetched files or from OpenAlex for items held before, and the
 rule itself for a caller that names no member."""
 
@@ -42,7 +42,7 @@ def test_the_licence_is_that_of_the_primary_location():
     assert openalex.licence(elsewhere) is None  # another copy's licence is not the work's
 
 
-def test_only_named_open_licences_open_a_full_text(db):
+def test_only_named_open_licences_open_a_extractions(db):
     key = items.insert(db, {"itemType": "journalArticle", "title": "A paper"}, "venue")
     assert not access.is_open(db, key)  # not read: closed
     for name in ("cc-by", "cc-by-sa", "cc-by-nc", "cc-by-nc-sa", "cc-by-nd", "cc-by-nc-nd",
@@ -234,10 +234,10 @@ def test_a_caller_that_names_no_member_reads_open_full_texts_only(db):
     assert retrieval.item(db, keys[1], member)["extractions"] == "yours"
 
 
-# --- full texts held before the rule (migration 0014) -----------------------------
+# --- extractions held before the rule (migration 0014) -----------------------------
 
 
-def test_the_migration_credits_recorded_uploaders_and_seeded_full_texts(db):
+def test_the_migration_credits_recorded_uploaders_and_seeded_extractions(db):
     from scriptorium_server import db as database
 
     def member(name):

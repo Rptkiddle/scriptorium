@@ -2,14 +2,14 @@
 the list of what is held, and a member's upload progress.
 
 An uploaded PDF is received in one request and processed later: the PDF goes
-to the holding area under a name the server makes, a full-text job
+to the holding area under a name the server makes, an extraction job
 (extraction.process) is queued, and the reply comes at once. The member
 follows it with upload progress, which shows only their own uploads.
 
-"Held" means a PDF stored on the server (table `files`). An item can have
-full text without a held PDF: the seed import brings passages before
+"Held" means a PDF stored on the server (table `reproductions`). An item can have
+extractions without a held PDF: the seed import brings passages before
 their PDFs, and the setting reproductions.storage decides which PDFs are kept
-once their full text is made. The MD5 of a PDF that is not held is
+once their extractions are made. The MD5 of a PDF that is not held is
 remembered in `reproduction_fingerprints`, so the same file is recognised later.
 """
 
@@ -30,12 +30,12 @@ class NotHeld(LookupError):
 
 
 class Closed(PermissionError):
-    """The item's PDF is held, and the member may not read its full text."""
+    """The item's PDF is held, and the member may not read its extractions."""
 
 
 def receive(conn: psycopg.Connection, data: bytes, member: int, holding: Path,
             identifier: str | None = None, item: str | None = None) -> dict:
-    """Put a uploaded PDF in the holding area and queue its full-text job;
+    """Put a uploaded PDF in the holding area and queue its extraction job;
     returns {"upload": job id, "status": "waiting"}. ValueError for a file
     that is not a PDF or an identifier that is not a DOI or arXiv ID."""
     if not data.startswith(PDF_MAGIC):
@@ -73,7 +73,7 @@ def held_file(conn: psycopg.Connection, key: str, store: ReproductionStore,
               member: int | None = None) -> dict:
     """The held PDF of an item (key or citation key): {"key", "citation_key",
     "path", "sha256", "bytes"}. NotHeld when there is none; Closed when the
-    member may not read the item's full text (access.py)."""
+    member may not read the item's extractions (access.py)."""
     row = conn.execute(
         "SELECT i.key, i.citation_key, i.has_extractions, f.sha256, f.bytes FROM items i"
         " LEFT JOIN reproductions f ON f.item = i.key WHERE i.key = %(k)s OR i.citation_key = %(k)s"
@@ -82,9 +82,9 @@ def held_file(conn: psycopg.Connection, key: str, store: ReproductionStore,
         raise NotHeld(f"no item with key or citation key {key!r}")
     if row["sha256"] is None:
         raise NotHeld(f"no PDF is held for {key}" + (
-            " (its full text is held; the PDF itself has not been donated yet)"
+            " (its extractions are held; the PDF itself has not been donated yet)"
             if row["has_extractions"] else ""))
-    if not (access.is_open(conn, row["key"]) or access.granted(conn, row["key"], member)):
+    if not access.may_receive_reproduction(conn, row["key"], member):
         raise Closed(f"the PDF of {key} is held, and its publication carries no open licence:"
                      " it is available to members who uploaded a PDF of it")
     path = store.path(row["sha256"])
@@ -101,7 +101,7 @@ def discard(conn: psycopg.Connection, store: ReproductionStore, storage: str,
     (extraction.keeps): {"held", "discard", "bytes", "kept_without_extractions",
     "deleted"}. Only the PDF goes: the item's passages, its parsed text and
     members' access stay, and the PDF's MD5 is remembered in reproduction_fingerprints.
-    A PDF whose item has no full text is kept, since it is all there is of
+    A PDF whose item has no extractions is kept, since it is all there is of
     it. Without `apply` nothing changes. Safe to run twice."""
     from scriptorium_server.extraction import keeps
 

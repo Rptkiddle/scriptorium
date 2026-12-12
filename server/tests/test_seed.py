@@ -157,7 +157,7 @@ def test_seed_twice_changes_nothing(db, index, records, member):
 
 
 def share_pdf(index):
-    """Make BBBB3333's full text the same PDF as AAAA2222's."""
+    """Make BBBB3333's extractions the same PDF as AAAA2222's."""
     con = sqlite3.connect(index)
     con.execute("INSERT INTO papers VALUES ('BBBB3333', 1, 'md5-of-a', 0, 3, 3)")
     con.commit()

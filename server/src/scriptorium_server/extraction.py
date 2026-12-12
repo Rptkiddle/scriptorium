@@ -4,9 +4,9 @@ kept (tei.TeiStore), and the TEI is cut into passages (tei.passages).
 Reading a PDF with GROBID and cutting the TEI are separate steps, so
 passages can be cut again later from the stored TEI without GROBID.
 
-The full-text job (process) takes one uploaded PDF through these steps,
+The extraction job (process) takes one uploaded PDF through these steps,
 after checking that the PDF is the publication it is uploaded for
-(mismatch), and stores the stripped PDF (filestore.py).
+(mismatch), and stores the stripped PDF (reproduction_store.py).
 """
 
 import time
@@ -160,7 +160,7 @@ def mismatch(tei_xml: bytes, title: str, creators: list[dict], doi: str = "") ->
     return f"the PDF's title ({header(tei_xml)['title']!r}) is not the item's ({title!r})"
 
 
-# --- the full-text job: one uploaded PDF ----------------------------------------
+# --- the extraction job: one uploaded PDF ----------------------------------------
 
 
 class Rejected(ValueError):
@@ -169,7 +169,7 @@ class Rejected(ValueError):
 
 @dataclass
 class Context:
-    """What the full-text job works with."""
+    """What the extraction job works with."""
     grobid: Grobid
     tei: TeiStore
     reproductions: ReproductionStore
@@ -191,7 +191,7 @@ def process(conn: psycopg.Connection, job, ctx: Context) -> str:
     The item is found, or, for an identifier the collection does not hold,
     fetched from the registry and admitted (provenance "pdf_upload"). An item
     with a PDF already keeps it, and the upload is let go (_held_already).
-    The member whose PDF made the full text may read it, whatever the
+    The member whose PDF made the extractions may read them, whatever the
     item's licence (access.py). The PDF awaited for an item (reproduction_fingerprints)
     is stored without parsing. Otherwise GROBID parses the PDF; the PDF
     must be the item's publication (mismatch()); its passages replace the
@@ -203,7 +203,7 @@ def process(conn: psycopg.Connection, job, ctx: Context) -> str:
 
     The setting reproductions.storage decides whether the PDF is kept (keeps()).
     One that is not kept is deleted once its passages are stored, and its
-    MD5 is remembered in reproduction_fingerprints. An item that has its full text
+    MD5 is remembered in reproduction_fingerprints. An item that has its extractions
     then takes no further PDF: a later upload is let go like one for an
     item whose PDF is held.
 
@@ -309,13 +309,13 @@ def _store_file(conn: psycopg.Connection, ctx: Context, path: Path, key: str, md
 
 def _held_already(conn: psycopg.Connection, job, ctx: Context, path: Path, key: str, md5: str,
                   tei_xml: bytes | None, has_pdf: bool = True) -> str:
-    """An upload for an item whose PDF is held, or whose full text is held
+    """An upload for an item whose PDF is held, or whose extractions are held
     and whose PDF would not be kept: the file is let go. Where the item's
-    full text is closed to the member, the upload earns access to it,
-    provided the file is the PDF the full text was made from (by its MD5),
+    extractions are closed to the member, the upload earns access to it,
+    provided the file is the PDF the extractions were made from (by its MD5),
     or is the item's publication by the check a first upload passes
     (mismatch())."""
-    has = "a PDF" if has_pdf else "its full text"
+    has = "a PDF" if has_pdf else "its extractions"
     let_go = f"already held: {key} has {has} already; this one was let go"
     if job.member is None or access.is_open(conn, key) or access.granted(conn, key, job.member):
         return let_go
@@ -328,13 +328,13 @@ def _held_already(conn: psycopg.Connection, job, ctx: Context, path: Path, key: 
             raise Rejected(reason)
     access.grant(conn, key, job.member, "repeat upload")
     conn.commit()
-    return let_go + ", and you can now read its full text"
+    return let_go + ", and you can now read its extractions"
 
 
 def _check_pages(path: Path, most: int | None) -> None:
     if most is not None and (pages := page_count(path)) > most:
         raise Rejected(f"the PDF has {pages} pages; this server reads PDFs of at most {most}"
-                       " pages, so no full text was made from it")
+                       " pages, so no extractions were made from it")
 
 
 def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
@@ -356,7 +356,7 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
     if job.id is not None:  # the member's progress names the item the PDF went to
         conn.execute("UPDATE jobs SET payload = payload || jsonb_build_object('resolved', %s::text)"
                      " WHERE id = %s", (key, job.id))
-    if ctx.licence is not None:  # whether the full text is open to all: asked once per item
+    if ctx.licence is not None:  # whether the extractions are open to all: asked once per item
         ctx.licence(conn, key)
     if conn.execute("SELECT 1 FROM reproductions WHERE item = %s", (key,)).fetchone():
         return _held_already(conn, job, ctx, path, key, md5, tei_xml)
@@ -368,7 +368,7 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
         _store_file(conn, ctx, path, key, md5, job.member)
         access.grant(conn, key, job.member, "upload")
         conn.commit()
-        return f"stored: {key}, the PDF its full text was made from"
+        return f"stored: {key}, the PDF its extractions were made from"
     tei_xml = tei_xml or _parse(ctx, key, path, md5)
     item = items.get(conn, key)
     if reason := mismatch(tei_xml, item["title"], item["creators"] or [], item["doi"] or ""):
