@@ -1,10 +1,15 @@
 """Reading the licence of items' publications from OpenAlex (access.py says
 what a licence decides).
 
-The surveillance keeps each work's licence as it admits the work. This module
-covers the rest: items held before licences were kept (from the fetched
-files, or by asking OpenAlex), and an item that came from the registry
-when a PDF of it is uploaded.
+Every item's licence is read, whatever brought the item in. The
+surveillance keeps each work's licence as it admits the work. This module
+covers the rest: the worker asks OpenAlex for every item that has no
+reading yet (read_pending: items a lookup, a .bib import or an upload
+brought in), the full-text job asks at once for the item of an uploaded
+PDF, and items held before licences were kept are read from the fetched
+files or by asking OpenAlex. An item OpenAlex does not know, or one with
+no identifier to ask by, is recorded as read without a licence, which
+counts as closed.
 
 A licence belongs to one copy of a publication. A work's licence is kept
 with an item only when the work is the item's own publication: its DOI is
@@ -122,7 +127,8 @@ def lookup(conn: psycopg.Connection, session: requests.Session, api_key: str = "
     """Ask OpenAlex for the licence of items that have none recorded (all
     of them, or the given rows of key, type, doi, arxiv_id, openalex_id):
     by their OpenAlex ID, else their DOI, else their arXiv number. A work
-    OpenAlex does not return is recorded as read, without a licence.
+    OpenAlex does not return, and an item with no identifier to ask by, is
+    recorded as read, without a licence.
     {"asked", "found", "another version", "not known", "no identifier",
     "requests"}."""
     if items is None:
@@ -132,6 +138,7 @@ def lookup(conn: psycopg.Connection, session: requests.Session, api_key: str = "
         conn.commit()
     counts: collections.Counter = collections.Counter()
     by_id, by_doi = {}, {}
+    no_identifier: list[tuple[str, str | None]] = []
     for item in items:
         doi = _item_doi(item)
         if item.get("openalex_id") and _safe(item["openalex_id"]):
@@ -140,7 +147,8 @@ def lookup(conn: psycopg.Connection, session: requests.Session, api_key: str = "
             by_doi[doi] = item
         else:
             counts["no identifier"] += 1
-    rows: list[tuple[str, str | None]] = []
+            no_identifier.append((item["key"], None))
+    rows: list[tuple[str, str | None]] = no_identifier
 
     def take(group: dict, name: str, key_of: Callable[[dict], str]) -> None:
         for batch in _batches(list(group)):
@@ -174,6 +182,32 @@ def lookup(conn: psycopg.Connection, session: requests.Session, api_key: str = "
         _write(conn, rows)
     return {name: counts[name] for name in ("asked", "found", "another version", "not known",
                                             "no identifier", "requests")}
+
+
+PORTION = 500  # items the worker reads in one go (ten requests)
+
+
+def read_pending(conn: psycopg.Connection, session: requests.Session, api_key: str = "",
+                 limit: int = PORTION) -> int:
+    """For the worker: ask OpenAlex for the licence of up to `limit` items
+    that have no reading yet; returns how many items were read. When
+    OpenAlex cannot be reached nothing is recorded and 0 is returned, so
+    the items are asked for again at the worker's next look."""
+    items = conn.execute(
+        "SELECT i.key, i.type, i.doi, i.arxiv_id, i.openalex_id FROM items i"
+        " WHERE NOT EXISTS (SELECT 1 FROM item_licences l WHERE l.item = i.key)"
+        " LIMIT %s", (limit,)).fetchall()
+    conn.commit()
+    if not items:
+        return 0
+    try:
+        lookup(conn, session, api_key, items, report=lambda _line: None)
+    except psycopg.Error:
+        raise
+    except Exception:  # noqa: BLE001 — the message may hold the key
+        conn.rollback()
+        return 0
+    return len(items)
 
 
 def reader(session: requests.Session, api_key: str = "") -> Callable[[psycopg.Connection, str], None]:

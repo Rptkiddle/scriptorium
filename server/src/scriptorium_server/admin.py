@@ -45,6 +45,8 @@ HANDLERS: dict[str, jobs.Handler] = {}
 # How many texts the idle worker embeds before it looks at the job queue
 # and the settings again.
 IDLE_PORTION = 2000
+# How often, in seconds, the idle worker looks for items without a licence reading.
+LICENCES_EVERY = 60.0
 
 
 def _data(current: settings.Settings) -> Path:
@@ -204,6 +206,8 @@ def worker(poll_seconds: Annotated[float, typer.Option(help="Wait between looks 
     handlers = {**job_handlers(current), **HANDLERS}
     made: list = []
     looked = [0.0]
+    read = [-LICENCES_EVERY]
+    session: list = []
 
     def scheduled(conn) -> None:
         if time.monotonic() - looked[0] < SCHEDULE_EVERY:
@@ -212,12 +216,30 @@ def worker(poll_seconds: Annotated[float, typer.Option(help="Wait between looks 
         if queued := schedule.due(conn, settings.load()):
             typer.echo(f"Queued the scheduled surveillance and backup (jobs {queued}).")
 
+    def read_licences(conn, now) -> bool:
+        """Items without a licence reading get one from OpenAlex, a portion
+        at a time, looked for once a minute; true when items were read."""
+        from scriptorium_server import licences
+        from scriptorium_server.sources import apis
+
+        if time.monotonic() - read[0] < LICENCES_EVERY:
+            return False
+        if not session:
+            session.append(apis.http_session("licence"))
+        done = licences.read_pending(conn, session[0], _openalex_key(now))
+        if not done:  # nothing waits, or OpenAlex did not answer: look again in a minute
+            read[0] = time.monotonic()
+        return bool(done)
+
     def idle(conn) -> bool:
-        """Items and passages still without a vector get one, a portion at
-        a time; true when a portion was embedded. The settings are read on
-        each call, so embedding.when_idle and embedding.batch_size take
-        effect without a restart."""
+        """Items without a licence reading get one, and items and passages
+        still without a vector get one, a portion at a time; true when
+        something was done. The settings are read on each call, so
+        embedding.when_idle and embedding.batch_size take effect without a
+        restart."""
         now = settings.load()
+        if read_licences(conn, now):
+            return True
         if now["embedding.when_idle"] != "on":
             return False
         if not any(embedding.pending(conn).values()):
