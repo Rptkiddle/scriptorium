@@ -313,3 +313,35 @@ def test_an_item_that_only_another_version_answers_for_is_read_once(db, monkeypa
     assert licences.read_pending(db, None, "key") == 1
     assert access.licence_read(db, key) and not access.is_open(db, key)
     assert licences.read_pending(db, None, "key") == 0 and asked == ["openalex"]
+
+
+def test_the_open_licences_are_the_institutions_policy(db):
+    key = items.insert(db, {"itemType": "journalArticle", "title": "Non-commercial, no derivatives",
+                            "DOI": "10.1234/ncnd"}, "venue")
+    db.execute("UPDATE items SET has_fulltext = true WHERE key = %s", (key,))
+    access.record_licence(db, key, "cc-by-nc-nd")
+    db.commit()
+
+    def readable():
+        access.as_reader(db, None)
+        return db.execute(f"SELECT {access.READABLE} AS r FROM items i WHERE i.key = %s",
+                          (key,)).fetchone()["r"]
+
+    try:
+        assert access.is_open(db, key) and readable()
+        access.configure(lambda: ("cc-by",))  # the policy narrows: the licence stays, the item closes
+        assert not access.is_open(db, key) and not readable()
+        assert access.state(db, key, None) == {"licence": "cc-by-nc-nd", "fulltext": "closed"}
+        access.configure(lambda: ())
+        assert not readable()
+    finally:
+        access.configure(lambda: access.OPEN_LICENCES)
+
+
+def test_nothing_is_readable_where_no_reader_was_named(db):
+    key = items.insert(db, {"itemType": "journalArticle", "title": "Open", "DOI": "10.1234/o"}, "venue")
+    db.execute("UPDATE items SET has_fulltext = true WHERE key = %s", (key,))
+    access.record_licence(db, key, "cc-by")
+    db.commit()
+    assert not db.execute(f"SELECT {access.READABLE} AS r FROM items i WHERE i.key = %s",
+                          (key,)).fetchone()["r"]

@@ -26,6 +26,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from scriptorium_server.access import OPEN_LICENCES
 from scriptorium_server.sources.crossref import ADMISSIBLE, DEFAULT_ADMITTED
 
 DEFAULT_PATH = Path("/etc/scriptorium/settings.toml")
@@ -64,6 +65,11 @@ def _types(value) -> tuple[str, ...]:
 def admitted_types(current: "Settings") -> tuple[str, ...]:
     """The Crossref types the collection admits (collection.admitted_types)."""
     return _types(current["collection.admitted_types"])
+
+
+def open_licences(current: "Settings") -> tuple[str, ...]:
+    """The licences that count as open (licences.open)."""
+    return _types(current["licences.open"])
 
 
 def _between(low: int, high: int) -> Callable[[int], bool]:
@@ -147,6 +153,15 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("limits.uploads_per_day", 500,
             "The most PDFs one member may upload in a day.", _between(1, 100_000),
             "a whole number from 1 to 100000", effect=AT_ONCE),
+    Setting("licences.open", ", ".join(OPEN_LICENCES),
+            "The licences that count as open, as the source (OpenAlex) names them,"
+            " separated by commas. An item whose publication carries one of them is open:"
+            " what is extracted from it may be read by every member. Any other item is"
+            " closed. The licence itself is kept with each item, so a change here takes"
+            " effect at once. Empty: no item is open.",
+            lambda v: all(re.fullmatch(r"[a-z0-9.-]+", t) for t in _types(v)),
+            "a comma-separated list of licence names (small letters, digits, hyphens)",
+            effect=AT_ONCE),
     Setting("collection.admitted_types", ", ".join(DEFAULT_ADMITTED),
             "The kinds of publication members may bring into the collection by a lookup,"
             " a .bib import or a PDF upload, as Crossref names them, separated by commas."

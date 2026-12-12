@@ -7,20 +7,44 @@ primary location (table item_licences). Every other full text is closed:
 a member reads it only after uploading a PDF of that publication (table
 fulltext_access). An item whose licence has not been read counts as closed.
 
+Which licences count as open is the institution's policy: the setting
+licences.open, a list of licence names as the source gives them. The
+licence itself is kept with the item and never changed by the policy, so
+a change of the list takes effect at once and rewrites nothing.
+
 The rule is one SQL condition, READABLE, on items as `i`. It reads the
-member from a setting of the transaction, which as_reader() sets, so the
-same text serves as a filter, a result field and a facet. Without a
-reader, only open full texts are readable.
+member and the open licences from settings of the transaction, which
+as_reader() sets, so the same text serves as a filter, a result field and
+a facet. Without a reader, only open full texts are readable; in a
+transaction where as_reader() was not called, none is.
 """
+
+from collections.abc import Callable
 
 import psycopg
 
+# The setting's value where none is set: the Creative Commons licences and
+# the public-domain dedication, as OpenAlex names them.
 OPEN_LICENCES = ("cc-by", "cc-by-sa", "cc-by-nc", "cc-by-nc-sa", "cc-by-nd", "cc-by-nc-nd",
                  "public-domain")
 NOT_READ = "not read"  # in place of a licence: the source was not asked
+_policy: list[Callable[[], tuple[str, ...]]] = [lambda: OPEN_LICENCES]
+
+
+def configure(open_licences: Callable[[], tuple[str, ...]]) -> None:
+    """Give this module the function that returns the licences that count
+    as open now (the setting licences.open, read when asked)."""
+    _policy[0] = open_licences
+
+
+def open_licences() -> tuple[str, ...]:
+    """The licences that count as open now."""
+    return tuple(_policy[0]())
+
+
 _READER = "nullif(current_setting('scriptorium.reader', true), '')::bigint"
-_OPEN = ("EXISTS (SELECT 1 FROM item_licences l WHERE l.item = i.key AND l.licence IN ("
-         + ", ".join(f"'{name}'" for name in OPEN_LICENCES) + "))")
+_OPEN = ("EXISTS (SELECT 1 FROM item_licences l WHERE l.item = i.key AND l.licence = ANY("
+         "string_to_array(nullif(current_setting('scriptorium.open_licences', true), ''), ',')))")
 _GRANTED = f"EXISTS (SELECT 1 FROM fulltext_access a WHERE a.item = i.key AND a.member = {_READER})"
 READABLE = f"(i.has_fulltext AND ({_OPEN} OR {_GRANTED}))"
 
@@ -28,8 +52,9 @@ READABLE = f"(i.has_fulltext AND ({_OPEN} OR {_GRANTED}))"
 def as_reader(conn: psycopg.Connection, member: int | None) -> None:
     """Name the member the rest of this transaction reads full texts as;
     None for no member (open full texts only)."""
-    conn.execute("SELECT set_config('scriptorium.reader', %s, true)",
-                 ("" if member is None else str(int(member)),))
+    conn.execute("SELECT set_config('scriptorium.reader', %s, true),"
+                 " set_config('scriptorium.open_licences', %s, true)",
+                 ("" if member is None else str(int(member)), ",".join(open_licences())))
 
 
 def record_licence(conn: psycopg.Connection, key: str, licence: str | None) -> None:
@@ -47,7 +72,7 @@ def licence_read(conn: psycopg.Connection, key: str) -> bool:
 def is_open(conn: psycopg.Connection, key: str) -> bool:
     """Whether the item's publication carries an open licence."""
     return conn.execute("SELECT 1 FROM item_licences WHERE item = %s AND licence = ANY(%s)",
-                        (key, list(OPEN_LICENCES))).fetchone() is not None
+                        (key, list(open_licences()))).fetchone() is not None
 
 
 def granted(conn: psycopg.Connection, key: str, member: int | None) -> bool:
@@ -74,7 +99,7 @@ def state(conn: psycopg.Connection, key: str, member: int | None) -> dict:
         " WHERE i.key = %s", (key,)).fetchone()
     if row is None or not row["has_fulltext"]:
         return {"licence": row["licence"] if row else None, "fulltext": None}
-    if row["licence"] in OPEN_LICENCES:
+    if row["licence"] in open_licences():
         return {"licence": row["licence"], "fulltext": "open"}
     return {"licence": row["licence"],
             "fulltext": "yours" if granted(conn, key, member) else "closed"}

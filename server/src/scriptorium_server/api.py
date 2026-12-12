@@ -27,6 +27,8 @@ from scriptorium_server import login as member_login
 from scriptorium_server import collections as member_collections
 from scriptorium_server.filestore import FileStore
 from scriptorium_server.embedding import Embedder
+from scriptorium_server import access
+from scriptorium_server import settings as settings_module
 from scriptorium_server.settings import Settings
 
 API_VERSION = 1
@@ -246,6 +248,8 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         """The settings in force now: the limits and switches take effect
         while the server runs."""
         return current() if current else settings
+
+    access.configure(lambda: settings_module.open_licences(live()))
 
     def limit(name: str) -> int:
         return int(live()[f"limits.{name}"])

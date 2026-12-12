@@ -179,6 +179,10 @@ def connect() -> psycopg.Connection:
     return db.connect()
 
 
+# The licences that count as open are the setting licences.open, read when asked.
+access.configure(lambda: settings.open_licences(settings.load()))
+
+
 def _fail(message: str) -> None:
     typer.echo(f"Error: {message}", err=True)
     raise typer.Exit(1)
@@ -722,7 +726,7 @@ def licences(
             typer.echo("from OpenAlex: " + ", ".join(f"{v} {k}" for k, v in result.items()))
         row = conn.execute(
             "SELECT count(*) AS read, count(*) FILTER (WHERE licence = ANY(%s)) AS open"
-            " FROM item_licences", (list(access.OPEN_LICENCES),)).fetchone()
+            " FROM item_licences", (list(access.open_licences()),)).fetchone()
     typer.echo(f"{row['read']} items have a licence reading; {row['open']} carry an open licence")
 
 
