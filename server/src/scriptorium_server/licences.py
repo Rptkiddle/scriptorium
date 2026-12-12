@@ -130,7 +130,7 @@ def lookup(conn: psycopg.Connection, session: requests.Session, api_key: str = "
     OpenAlex does not return, and an item with no identifier to ask by, is
     recorded as read, without a licence.
     {"asked", "found", "another version", "not known", "no identifier",
-    "requests"}."""
+    "requests", "written"}."""
     if items is None:
         items = conn.execute(
             "SELECT i.key, i.type, i.doi, i.arxiv_id, i.openalex_id FROM items i"
@@ -169,6 +169,8 @@ def lookup(conn: psycopg.Connection, session: requests.Session, api_key: str = "
                 doi = (item["doi"] or "").lower()
                 if name == "openalex" and _safe(doi):
                     by_doi[doi] = item
+                else:  # nothing else to ask by: read, without a licence of its own
+                    rows.append((item["key"], None))
             for value in batch:
                 if group[value]["key"] not in answered:
                     counts["not known"] += 1
@@ -178,10 +180,9 @@ def lookup(conn: psycopg.Connection, session: requests.Session, api_key: str = "
 
     take(by_id, "openalex", lambda w: (w.get("id") or "").rsplit("/", 1)[-1])
     take(by_doi, "doi", _doi_of)
-    if rows:
-        _write(conn, rows)
+    counts["written"] = _write(conn, rows) if rows else 0
     return {name: counts[name] for name in ("asked", "found", "another version", "not known",
-                                            "no identifier", "requests")}
+                                            "no identifier", "requests", "written")}
 
 
 PORTION = 500  # items the worker reads in one go (ten requests)
@@ -190,9 +191,10 @@ PORTION = 500  # items the worker reads in one go (ten requests)
 def read_pending(conn: psycopg.Connection, session: requests.Session, api_key: str = "",
                  limit: int = PORTION) -> int:
     """For the worker: ask OpenAlex for the licence of up to `limit` items
-    that have no reading yet; returns how many items were read. When
-    OpenAlex cannot be reached nothing is recorded and 0 is returned, so
-    the items are asked for again at the worker's next look."""
+    that have no reading yet; returns how many readings were recorded.
+    When OpenAlex cannot be reached nothing is recorded and 0 is returned,
+    so the items are asked for again at the worker's next look. 0 always
+    makes the worker wait before it looks again, whatever the reason."""
     items = conn.execute(
         "SELECT i.key, i.type, i.doi, i.arxiv_id, i.openalex_id FROM items i"
         " WHERE NOT EXISTS (SELECT 1 FROM item_licences l WHERE l.item = i.key)"
@@ -201,13 +203,12 @@ def read_pending(conn: psycopg.Connection, session: requests.Session, api_key: s
     if not items:
         return 0
     try:
-        lookup(conn, session, api_key, items, report=lambda _line: None)
+        return lookup(conn, session, api_key, items, report=lambda _line: None)["written"]
     except psycopg.Error:
         raise
     except Exception:  # noqa: BLE001 — the message may hold the key
         conn.rollback()
         return 0
-    return len(items)
 
 
 def reader(session: requests.Session, api_key: str = "") -> Callable[[psycopg.Connection, str], None]:

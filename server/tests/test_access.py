@@ -293,3 +293,23 @@ def test_an_unreachable_source_leaves_items_unread_for_the_next_look(db, monkeyp
     monkeypatch.setattr(licences, "_ask", down)
     assert licences.read_pending(db, None, "key") == 0
     assert not access.licence_read(db, key)
+
+
+def test_an_item_that_only_another_version_answers_for_is_read_once(db, monkeypatch):
+    """Its OpenAlex ID is a preprint's and it has no DOI to ask by: it gets
+    a reading without a licence, so the worker does not ask for it again."""
+    key = items.insert(db, {"itemType": "journalArticle", "title": "Known by its preprint"},
+                       "pdf_upload")
+    db.execute("UPDATE items SET openalex_id = 'W5' WHERE key = %s", (key,))
+    db.commit()
+    asked = []
+
+    def ask(session, api_key, name, values):
+        asked.append(name)
+        return [{"id": "https://openalex.org/W5", "type": "preprint",
+                 "primary_location": {"license": "cc-by"}}]
+
+    monkeypatch.setattr(licences, "_ask", ask)
+    assert licences.read_pending(db, None, "key") == 1
+    assert access.licence_read(db, key) and not access.is_open(db, key)
+    assert licences.read_pending(db, None, "key") == 0 and asked == ["openalex"]
