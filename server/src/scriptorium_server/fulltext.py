@@ -20,7 +20,7 @@ import psycopg
 
 from scriptorium_server import access, items
 from scriptorium_server.embedding import Embedder, embed_pending
-from scriptorium_server.filestore import FileStore, UnreadablePdf, digest
+from scriptorium_server.filestore import FileStore, UnreadablePdf, digest, page_count
 from scriptorium_server.grobid import Grobid
 from scriptorium_server.identity import classify, norm_doi, normalise_title
 from scriptorium_server.tei import T, EmptyBody, Passage, TeiStore, _outside, passages
@@ -178,6 +178,7 @@ class Context:
     batch_size: int = 32
     licence: Callable | None = None  # licences.reader(): (conn, item key) -> None
     pdf_storage: str = "all"  # the setting files.pdf_storage: all | open | off
+    max_pages: int | None = None  # the setting limits.upload_pages; None: no limit
 
 
 def process(conn: psycopg.Connection, job, ctx: Context) -> str:
@@ -195,6 +196,10 @@ def process(conn: psycopg.Connection, job, ctx: Context) -> str:
     is stored without parsing. Otherwise GROBID parses the PDF; the PDF
     must be the item's publication (mismatch()); its passages replace the
     item's, the stripped PDF is stored, and the passages get their vectors.
+
+    A PDF with more pages than the setting limits.upload_pages allows is
+    not read (Rejected). The publication an identifier names is admitted
+    all the same; a PDF without one is counted before GROBID sees it.
 
     The setting files.pdf_storage decides whether the PDF is kept (keeps()).
     One that is not kept is deleted once its passages are stored, and its
@@ -232,7 +237,10 @@ def _resolve(conn: psycopg.Connection, identifier: str, member: int | None,
         return key
     if registry is None:
         raise Rejected(f"{identifier} is not in the collection")
-    known = registry(kind, value)  # RegistryUnavailable: the job can run again
+    try:
+        known = registry(kind, value)  # RegistryUnavailable: the job can run again
+    except items.NotAdmitted as exc:
+        raise Rejected(str(exc)) from exc
     if known is None:
         raise Rejected(f"the registry does not know {identifier}")
     record, relation = known
@@ -323,15 +331,24 @@ def _held_already(conn: psycopg.Connection, job, ctx: Context, path: Path, key: 
     return let_go + ", and you can now read its full text"
 
 
+def _check_pages(path: Path, most: int | None) -> None:
+    if most is not None and (pages := page_count(path)) > most:
+        raise Rejected(f"the PDF has {pages} pages; this server reads PDFs of at most {most}"
+                       " pages, so no full text was made from it")
+
+
 def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
     md5 = digest(path, "md5")
     tei_xml = None
     if key := job.payload.get("item"):
         if items.get(conn, key) is None:
             raise Rejected(f"there is no item {key} in the collection")
+        _check_pages(path, ctx.max_pages)
     elif identifier := job.payload.get("identifier"):
         key = _resolve(conn, identifier, job.member, ctx.registry)
+        _check_pages(path, ctx.max_pages)
     else:
+        _check_pages(path, ctx.max_pages)
         status, tei_xml = ctx.grobid.parse(path)
         if status != 200:
             raise Rejected(f"GROBID could not read the PDF (HTTP {status})")

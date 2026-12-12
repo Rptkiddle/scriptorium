@@ -1,7 +1,7 @@
-"""The venues new items are harvested from.
+"""The venues new items are surveilled from.
 
-A subscribed venue is harvested by the weekly surveillance. Unsubscribing
-stops the harvest and keeps the venue's row and its items. The admin
+A subscribed venue is surveilled by the weekly surveillance. Unsubscribing
+stops the surveillance and keeps the venue's row and its items. The admin
 command and the admin menu both work through these functions.
 """
 
@@ -33,7 +33,7 @@ def subscribe(conn: psycopg.Connection, name: str, adapter: str = "openalex", *,
 
 
 def unsubscribe(conn: psycopg.Connection, name: str) -> dict | None:
-    """Stop harvesting a venue; its items stay. Returns its row, or None
+    """Stop surveilling a venue; its items stay. Returns its row, or None
     when no subscribed venue has that name."""
     return conn.execute("UPDATE venues SET subscribed = false WHERE lower(name) = lower(%s)"
                         " AND subscribed RETURNING *", (name.strip(),)).fetchone()

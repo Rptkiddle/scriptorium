@@ -476,12 +476,42 @@ def test_discard_deletes_the_held_pdfs_the_setting_does_not_keep(db, ctx, pdf_up
 
 def test_a_pdf_of_a_book_chapter_is_refused_and_no_item_is_made(db, ctx, pdf_upload):
     def registry(kind, value):
-        return {"itemType": "bookSection", "title": "A chapter", "DOI": value,
-                "creators": CREATORS}, None
+        raise collection.NotAdmitted("Scriptorium does not admit this kind of publication"
+                                     " (Crossref type book-chapter)")
 
     pdf = pdf_upload()
-    with pytest.raises(Rejected, match="journal articles, conference papers and preprints only"):
+    with pytest.raises(Rejected, match="Crossref type book-chapter"):
         process(db, job({"file": str(pdf), "identifier": "10.1000/chapter"}),
                 ctx(registry=registry))
     assert not pdf.exists()
     assert db.execute("SELECT count(*) AS n FROM items").fetchone()["n"] == 0
+
+
+def test_a_pdf_over_the_page_limit_is_not_read_and_its_publication_is_still_added(db, ctx, pdf_upload):
+    def registry(kind, value):
+        return {**RECORD, "DOI": value}, None
+
+    grobid = FakeTeiGrobid()
+    context = ctx(grobid=grobid, registry=registry)
+    context.max_pages = 2
+    long = pdf_upload("long.pdf")
+    with pikepdf.open(long, allow_overwriting_input=True) as pdf:
+        for _ in range(2):
+            pdf.add_blank_page(page_size=(100, 100))
+        pdf.save(long)
+    with pytest.raises(Rejected, match="has 3 pages; this server reads PDFs of at most 2"):
+        process(db, job({"file": str(long), "identifier": "10.1000/abc"}), context)
+    assert grobid.calls == [] and not long.exists()
+    (item,) = db.execute("SELECT has_fulltext FROM items").fetchall()
+    assert not item["has_fulltext"]
+    assert db.execute("SELECT count(*) AS n FROM passages").fetchone()["n"] == 0
+    with pytest.raises(Rejected, match="at most 2"):  # no identifier: counted before GROBID
+        other = pdf_upload("other.pdf")
+        with pikepdf.open(other, allow_overwriting_input=True) as pdf:
+            for _ in range(2):
+                pdf.add_blank_page(page_size=(100, 100))
+            pdf.save(other)
+        process(db, job({"file": str(other)}), context)
+    assert grobid.calls == []
+    short = pdf_upload("short.pdf")
+    assert "passages" in process(db, job({"file": str(short), "identifier": "10.1000/abc"}), context)

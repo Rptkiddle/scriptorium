@@ -61,7 +61,7 @@ def test_a_second_run_adds_nothing(db, venue, tmp_path):
     path = save(tmp_path, "S1", [work(1), NO_DOI])
     load.Loader(db).load_venue(venue, path)
     again = load.Loader(db).load_venue(venue, path)
-    assert again.get("new", 0) == 0 and again["harvested before"] == 2
+    assert again.get("new", 0) == 0 and again["surveilled before"] == 2
     assert db.execute("SELECT count(*) AS n FROM items").fetchone()["n"] == 2
 
 

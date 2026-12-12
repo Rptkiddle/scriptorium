@@ -57,7 +57,7 @@ def test_only_named_open_licences_open_a_full_text(db):
 # --- kept as a work is admitted ---------------------------------------------------
 
 
-def test_the_harvest_keeps_each_works_licence(db, venue, tmp_path, monkeypatch):
+def test_the_surveillance_keeps_each_works_licence(db, venue, tmp_path, monkeypatch):
     serve(monkeypatch, [licensed(WORK, "cc-by"), NO_DOI])
     intake.backfill(db, venue, tmp_path)
     assert licence_of(db, "10.1234/a") == "cc-by"
@@ -177,7 +177,7 @@ def test_licences_are_asked_of_openalex_by_id_then_doi(db, monkeypatch):
     assert licence_of(db, key=by_id) == "cc-by" and licence_of(db, key=by_doi) == "cc-by-nc-nd"
     assert licence_of(db, key=arxiv) is None and licence_of(db, key=unknown) is None
     assert licence_of(db, key=other) == "public-domain"  # asked again by its own DOI
-    assert licence_of(db, key=nameless) == access.NOT_READ
+    assert licence_of(db, key=nameless) is None  # nothing to ask by: read, no licence
     assert result["found"] == 4 and result["not known"] == 1 and result["no identifier"] == 1
     assert result["another version"] == 1 and result["requests"] == 2
 
@@ -249,12 +249,12 @@ def test_the_migration_credits_recorded_uploaders_and_seeded_full_texts(db):
                             "activity", grace)   # looked up by Grace, PDF from Ada
     seeded = items.insert(db, {"itemType": "journalArticle", "title": "Seeded, PDF not arrived"},
                           "pdf_upload", ada)
-    harvested = items.insert(db, {"itemType": "journalArticle", "title": "Harvested, text seeded"},
+    surveilled = items.insert(db, {"itemType": "journalArticle", "title": "Surveilled, text seeded"},
                              "venue")
     db.execute("UPDATE items SET has_fulltext = true")
     db.execute("INSERT INTO files (sha256, item, bytes, uploaded_by) VALUES ('s1', %s, 1, %s)",
                (uploaded, ada))
-    db.execute("INSERT INTO files (sha256, item, bytes) VALUES ('s2', %s, 1)", (harvested,))
+    db.execute("INSERT INTO files (sha256, item, bytes) VALUES ('s2', %s, 1)", (surveilled,))
     sql = dict(database.migration_files())["0014_fulltext_access.sql"]
     for statement in sql.split(";"):
         if "INSERT INTO fulltext_access" in statement:
@@ -262,3 +262,34 @@ def test_the_migration_credits_recorded_uploaders_and_seeded_full_texts(db):
     rows = db.execute("SELECT item, member, how FROM fulltext_access ORDER BY how").fetchall()
     assert [(r["item"], r["member"], r["how"]) for r in rows] == [
         (seeded, ada, "seed"), (uploaded, ada, "upload")]  # Grace's lookup earns nothing
+
+
+def test_the_worker_reads_the_licence_of_every_item_without_a_reading(db, monkeypatch):
+    found = items.insert(db, {"itemType": "journalArticle", "title": "Open at OpenAlex",
+                              "DOI": "10.1234/open"}, "activity")
+    unknown = items.insert(db, {"itemType": "journalArticle", "title": "Unknown to OpenAlex",
+                                "DOI": "10.1234/unknown"}, "activity")
+    nameless = items.insert(db, {"itemType": "journalArticle", "title": "No identifier"},
+                            "pdf_upload")
+    db.commit()
+    monkeypatch.setattr(licences, "_ask", lambda s, k, name, values: [
+        {"id": "https://openalex.org/W9", "doi": "https://doi.org/10.1234/open",
+         "type": "article", "primary_location": {"license": "cc-by"}}])
+    assert licences.read_pending(db, None, "key") == 3
+    assert access.is_open(db, found)
+    assert all(access.licence_read(db, key) and not access.is_open(db, key)
+               for key in (unknown, nameless))
+    assert licences.read_pending(db, None, "key") == 0  # every item has a reading now
+
+
+def test_an_unreachable_source_leaves_items_unread_for_the_next_look(db, monkeypatch):
+    key = items.insert(db, {"itemType": "journalArticle", "title": "Waiting",
+                            "DOI": "10.1234/waiting"}, "activity")
+    db.commit()
+
+    def down(session, api_key, name, values):
+        raise RuntimeError("rate-limited")
+
+    monkeypatch.setattr(licences, "_ask", down)
+    assert licences.read_pending(db, None, "key") == 0
+    assert not access.licence_read(db, key)

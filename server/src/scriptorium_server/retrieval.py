@@ -327,6 +327,8 @@ def lookup(conn: psycopg.Connection, inputs: list[str], member: int | None = Non
             except RegistryUnavailable:
                 result["note"] = ("not held; the registry could not be reached, so nothing"
                                   " was added")
+            except collection.NotAdmitted as exc:
+                result["note"] = f"not held, and not added: {exc}"
             else:
                 if known is None:
                     result["note"] = "not held, and the registry does not know this identifier"
@@ -351,7 +353,7 @@ _ENTRY_TYPES = {"journalArticle": ("article", "article"),
                 "conferencePaper": ("inproceedings", "inproceedings"),
                 "preprint": ("online", "misc"), "book": ("book", "book"),
                 "bookSection": ("incollection", "incollection"),
-                "presentation": ("unpublished", "unpublished")}
+                "report": ("report", "techreport"), "thesis": ("thesis", "phdthesis")}
 _CONTAINER = ("publicationTitle", "proceedingsTitle", "bookTitle")
 _LATEX = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#",
           "_": r"\_", "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}",

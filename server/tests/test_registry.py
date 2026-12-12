@@ -54,7 +54,8 @@ def test_an_arxiv_id_is_asked_of_datacite():
     record, relation = fetch("arxiv", "1706.03762", session)
     assert session.urls == ["https://api.datacite.org/dois/10.48550/arxiv.1706.03762"]
     assert record == {
-        "itemType": "preprint", "title": "Attention Is All You Need", "date": "2017",
+        "itemType": "preprint", "source": "DataCite",
+        "title": "Attention Is All You Need", "date": "2017",
         "creators": [{"creatorType": "author", "firstName": "Ashish", "lastName": "Vaswani"},
                      {"creatorType": "author", "name": "Google Brain"}],
         "abstractNote": "The dominant models.", "repository": "arXiv",
@@ -80,5 +81,32 @@ def test_crossref_types_map_to_item_types():
     def kind(crossref_type):
         return crossref.crossref_record_to_item({**WORK, "type": crossref_type}, {})["itemType"]
 
-    assert [kind(t) for t in ("proceedings-article", "posted-content", "book-chapter", "other")] == [
-        "conferencePaper", "preprint", "bookSection", "journalArticle"]
+    assert [kind(t) for t in ("proceedings-article", "posted-content", "book-chapter",
+                              "dissertation", "report", "peer-review", "standard")] == [
+        "conferencePaper", "preprint", "bookSection", "thesis", "report", "peerReview", "standard"]
+
+
+def test_the_sources_own_type_is_kept_with_the_record():
+    record, _ = fetch("doi", "10.1000/d.1", Session(body={"message": {**WORK, "type": "dissertation"}}))
+    assert record["itemType"] == "thesis"
+    assert record["source"] == "Crossref" and record["sourceType"] == "dissertation"
+
+
+@pytest.mark.parametrize("crossref_type", ["book-chapter", "book", "component", "dataset", "other"])
+def test_a_type_that_is_not_admitted_is_refused_and_named(crossref_type):
+    session = Session(body={"message": {**WORK, "type": crossref_type}})
+    with pytest.raises(crossref.NotAdmitted, match=crossref_type):
+        fetch("doi", "10.1000/x.1", session, admitted=crossref.DEFAULT_ADMITTED)
+
+
+def test_the_admitted_types_are_the_callers_to_name():
+    chapter = Session(body={"message": {**WORK, "type": "book-chapter"}})
+    record, _ = fetch("doi", "10.1000/c.1", chapter, admitted=("book-chapter",))
+    assert record["itemType"] == "bookSection"
+    with pytest.raises(crossref.NotAdmitted):
+        fetch("doi", "10.1000/j.1", Session(body={"message": WORK}), admitted=("book-chapter",))
+    with pytest.raises(crossref.NotAdmitted, match="preprints"):
+        fetch("arxiv", "1706.03762", Session(), admitted=("journal-article",))
+    with pytest.raises(crossref.NotAdmitted):  # a type with no item type is never admissible
+        fetch("doi", "10.1000/x.1", Session(body={"message": {**WORK, "type": "component"}}),
+              admitted=("component",))

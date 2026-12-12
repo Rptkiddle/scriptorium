@@ -66,6 +66,15 @@ def strip_pdf(source: Path, target: Path) -> None:
         raise UnreadablePdf(f"{type(exc).__name__}: {exc}") from exc
 
 
+def page_count(path: Path) -> int:
+    """How many pages the PDF has. UnreadablePdf when it cannot be read."""
+    try:
+        with pikepdf.open(path) as pdf:
+            return len(pdf.pages)
+    except Exception as exc:  # noqa: BLE001 — whatever one odd file raises, it is that file's
+        raise UnreadablePdf(f"{type(exc).__name__}: {exc}") from exc
+
+
 class FileStore:
     """PDFs by content hash under <root>/pdfs/."""
 

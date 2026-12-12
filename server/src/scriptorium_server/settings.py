@@ -6,6 +6,7 @@ must pass and a one-line explanation. The file holds only the values that
 differ from the defaults. Its path is the SCRIPTORIUM_SETTINGS environment
 variable, else /etc/scriptorium/settings.toml. Two settings can also come
 from the environment (ENVIRONMENT), so a container deployment sets them in
+
 one place: SCRIPTORIUM_DATABASE_ADDRESS (with the database password) and
 SCRIPTORIUM_GROBID_ADDRESS (GROBID's container). The file can hold keys for
 outside sources, so it is written readable by its owner only, and secret
@@ -24,6 +25,8 @@ import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+from scriptorium_server.sources.crossref import ADMISSIBLE, DEFAULT_ADMITTED
 
 DEFAULT_PATH = Path("/etc/scriptorium/settings.toml")
 DATABASE_ENV = "SCRIPTORIUM_DATABASE_ADDRESS"
@@ -54,6 +57,15 @@ class Setting:
     #                     is let in, and how long backups are kept
 
 
+def _types(value) -> tuple[str, ...]:
+    return tuple(part.strip() for part in str(value).split(",") if part.strip())
+
+
+def admitted_types(current: "Settings") -> tuple[str, ...]:
+    """The Crossref types the collection admits (collection.admitted_types)."""
+    return _types(current["collection.admitted_types"])
+
+
 def _between(low: int, high: int) -> Callable[[int], bool]:
     return lambda value: low <= value <= high
 
@@ -82,25 +94,25 @@ SETTINGS: tuple[Setting, ...] = (
             "Backups older than this many days are removed.", _between(1, 3650),
             "a whole number from 1 to 3650", effect=NEXT_RUN, host=True),
     Setting("surveillance.day", "monday",
-            "Day of the week on which the worker harvests new items from the subscribed"
+            "Day of the week on which the worker surveils the subscribed"
             " venues and then writes the backup. `off` switches the schedule off (a run"
             " can still be started by hand).",
             lambda v: v in DAYS or v == "off",
             "a day of the week in lower case, e.g. monday, or off", effect=AT_ONCE),
     Setting("surveillance.hour", 3,
-            "Hour of that day (0-23, server time) at which the harvest starts.",
+            "Hour of that day (0-23, server time) at which the surveillance starts.",
             _between(0, 23), "a whole number from 0 to 23", effect=AT_ONCE),
     Setting("surveillance.window_days", 90,
-            "How many days back, by publication date, each harvest asks the venues for."
+            "How many days back, by publication date, each surveillance run asks the venues for."
             " Papers already held are skipped, so a wide window costs little and catches"
             " papers the source lists or labels late.", _between(7, 3650),
             "a whole number from 7 to 3650", effect=NEXT_RUN),
     Setting("surveillance.max_cost", 1,
-            "A harvest stops asking the source once its requests have cost this many US"
+            "A surveillance run stops asking the source once its requests have cost this many US"
             " dollars; the next run takes up what was left.", _between(1, 1000),
             "a whole number from 1 to 1000", effect=NEXT_RUN),
     Setting("surveillance.parallel", 8,
-            "How many requests a harvest sends to the source at once.", _between(1, 16),
+            "How many requests a surveillance run sends to the source at once.", _between(1, 16),
             "a whole number from 1 to 16", effect=NEXT_RUN),
     Setting("login.issuer", "",
             "Address of the OpenID Connect provider members log in at, e.g."
@@ -127,9 +139,22 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("limits.upload_megabytes", 100,
             "The largest PDF a member may upload, in megabytes.", _between(1, 2000),
             "a whole number from 1 to 2000", effect=AT_ONCE),
+    Setting("limits.upload_pages", 500,
+            "The most pages an uploaded PDF may have. A longer PDF is not read: no full"
+            " text is made from it, and the member is told why. Its publication is still"
+            " added when the upload names it by a DOI or arXiv ID.", _between(1, 100_000),
+            "a whole number from 1 to 100000", effect=AT_ONCE),
     Setting("limits.uploads_per_day", 500,
             "The most PDFs one member may upload in a day.", _between(1, 100_000),
             "a whole number from 1 to 100000", effect=AT_ONCE),
+    Setting("collection.admitted_types", ", ".join(DEFAULT_ADMITTED),
+            "The kinds of publication members may bring into the collection by a lookup,"
+            " a .bib import or a PDF upload, as Crossref names them, separated by commas."
+            " A publication of any other kind is never added. May name: "
+            + ", ".join(ADMISSIBLE) + ". An arXiv preprint counts as posted-content."
+            " Takes effect at once; items already held are not removed.",
+            lambda v: bool(_types(v)) and all(t in ADMISSIBLE for t in _types(v)),
+            "a comma-separated list of Crossref types", effect=AT_ONCE),
     Setting("files.pdf_download", "on",
             "Whether the server hands held PDFs to members. Set to off where members may"
             " not receive them; full texts stay searchable. Takes effect at once.",
@@ -179,7 +204,7 @@ SETTINGS: tuple[Setting, ...] = (
             " ask of regular users. Empty sends none.", _email_or_empty,
             "an email address, or empty"),
     Setting("sources.openalex_api_key", "",
-            "OpenAlex API key, for harvesting journals (OpenAlex charges per request"
+            "OpenAlex API key, for surveilling journals (OpenAlex charges per request"
             " beyond a small free daily allowance).", secret=True),
     Setting("sources.s2_api_key", "", "Semantic Scholar API key (abstracts).", secret=True),
     Setting("sources.elsevier_api_key", "", "Elsevier API key for Scopus (abstracts).",

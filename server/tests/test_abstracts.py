@@ -134,7 +134,7 @@ def test_abstracts_found_before_a_failure_are_kept(monkeypatch):
     assert summary["unavailable"]["openalex"] == "ConnectionError"
 
 
-def test_abstracts_are_cut_to_the_harvest_length(monkeypatch):
+def test_abstracts_are_cut_to_the_surveillance_length(monkeypatch):
     long = " ".join(f"word{i}" for i in range(1000))
     monkeypatch.setattr(abstracts, "request_json", FakeAPIs(openalex={"10.1/a": long}))
     cands = _cands("10.1/a")
