@@ -236,7 +236,10 @@ def _resolve(conn: psycopg.Connection, identifier: str, member: int | None,
     if known is None:
         raise Rejected(f"the registry does not know {identifier}")
     record, relation = known
-    key, _ = items.admit(conn, record, "pdf_upload", member, relation=relation)
+    try:
+        key, _ = items.admit(conn, record, "pdf_upload", member, relation=relation)
+    except items.NotAdmitted as exc:
+        raise Rejected(str(exc)) from exc
     conn.commit()  # the publication is admitted whatever becomes of the PDF
     return key
 

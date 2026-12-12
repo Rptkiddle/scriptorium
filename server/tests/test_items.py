@@ -8,6 +8,7 @@ import pytest
 import logins
 
 from scriptorium_server import db as database
+from scriptorium_server import items
 from scriptorium_server.items import admit, get, holder, to_record
 
 
@@ -215,3 +216,12 @@ def test_the_identifier_check_is_never_given_one_plan_for_all_values(db):
     prepared = db.execute("SELECT count(*) AS n FROM pg_prepared_statements"
                           " WHERE statement LIKE '%other_ids @>%'").fetchone()["n"]
     assert prepared == 0
+
+
+@pytest.mark.parametrize("kind", ["book", "bookSection", "presentation", "report"])
+def test_only_articles_conference_papers_and_preprints_are_admitted(db, kind):
+    with pytest.raises(items.NotAdmitted, match="only"):
+        items.admit(db, {"itemType": kind, "title": "Not one of the three kinds"}, "activity")
+    with pytest.raises(items.NotAdmitted):
+        items.insert(db, {"itemType": kind, "title": "Not one of the three kinds"}, "pdf_upload")
+    assert db.execute("SELECT count(*) AS n FROM items").fetchone()["n"] == 0

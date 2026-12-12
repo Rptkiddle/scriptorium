@@ -332,11 +332,15 @@ def lookup(conn: psycopg.Connection, inputs: list[str], member: int | None = Non
                     result["note"] = "not held, and the registry does not know this identifier"
                 else:
                     record, relation = known
-                    key, created = collection.admit(conn, record, "activity", member,
-                                                    relation=relation)
-                    result.update(found=True, items=[_brief(conn, key, member)])
-                    result["note"] = ("added to the collection from the registry" if created
-                                      else "held as another version of this publication")
+                    try:
+                        key, created = collection.admit(conn, record, "activity", member,
+                                                        relation=relation)
+                    except collection.NotAdmitted as exc:
+                        result["note"] = f"not held, and not added: {exc}"
+                    else:
+                        result.update(found=True, items=[_brief(conn, key, member)])
+                        result["note"] = ("added to the collection from the registry" if created
+                                          else "held as another version of this publication")
         results.append(result)
     return {"results": results}
 

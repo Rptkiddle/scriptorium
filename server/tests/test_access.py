@@ -147,7 +147,7 @@ def test_licences_are_asked_of_openalex_by_id_then_doi(db, monkeypatch):
                               "archiveID": "arXiv:2401.00001"}, "pdf_upload")
     unknown = items.insert(db, {"itemType": "journalArticle", "title": "Unknown to OpenAlex",
                                 "DOI": "10.1234/unknown"}, "pdf_upload")
-    nameless = items.insert(db, {"itemType": "book", "title": "A book without identifiers"},
+    nameless = items.insert(db, {"itemType": "journalArticle", "title": "An article without identifiers"},
                             "pdf_upload")
     other = items.insert(db, {"itemType": "journalArticle", "title": "Carries its preprint's ID",
                               "DOI": "10.1234/own"}, "pdf_upload")

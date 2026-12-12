@@ -204,10 +204,14 @@ def seed(conn: psycopg.Connection, index_path: Path, member_name: str,
             if held := items.holder(conn, own_identifiers(record)):
                 counts["collisions"].append(f"{key}: its identifier belongs to {held}")
                 continue
-            items.insert(conn, record, "pdf_upload", member["id"],
-                         publisher=next(iter(payload.get("publishers") or []), None),
-                         category=next(iter(payload.get("categories") or []), None),
-                         venue=next(iter(payload.get("venue_folders") or []), None))
+            try:
+                items.insert(conn, record, "pdf_upload", member["id"],
+                             publisher=next(iter(payload.get("publishers") or []), None),
+                             category=next(iter(payload.get("categories") or []), None),
+                             venue=next(iter(payload.get("venue_folders") or []), None))
+            except items.NotAdmitted as exc:
+                counts["collisions"].append(f"{key}: {exc}")
+                continue
             conn.execute("UPDATE items SET embedding = %s, has_fulltext = %s WHERE key = %s",
                          (_vector(vec), key in fulltext, key))
             if key in fulltext:

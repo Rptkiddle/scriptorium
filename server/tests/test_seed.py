@@ -52,7 +52,7 @@ def index(tmp_path):
         ("AAAA2222", "lovelaceNotes2025", payload("AAAA2222", "journalArticle", "Notes on the Engine", "10.1000/a"), blob(1)),
         ("BBBB3333", "platoForms2025", payload("BBBB3333", "journalArticle", "On Forms", "10.1000/b",
                                               preprint_identifiers=["arxiv:2501.00001"]), blob(2)),
-        ("CCCC4444", "", payload("CCCC4444", "presentation", "A Talk Without Identifier"), blob(3)),
+        ("CCCC4444", "", payload("CCCC4444", "preprint", "A Talk Without Identifier"), blob(3)),
     ]
     con.executemany("INSERT INTO items (item_key, version, has_pdf, citation_key, payload, vec)"
                     " VALUES (?, 1, 1, ?, ?, ?)", rows)

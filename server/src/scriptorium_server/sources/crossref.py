@@ -39,8 +39,10 @@ _ITEM_TYPES = {
     "journal-article": "journalArticle",
     "proceedings-article": "conferencePaper",
     "posted-content": "preprint",
-    "book-chapter": "bookSection",
-    "book": "book", "monograph": "book", "edited-book": "book",
+    "book-chapter": "bookSection", "book-part": "bookSection", "book-section": "bookSection",
+    "book-track": "bookSection", "reference-entry": "bookSection",
+    "book": "book", "monograph": "book", "edited-book": "book", "reference-book": "book",
+    "book-series": "book", "book-set": "book",
 }
 # Each type's venue field for Crossref's container-title.
 _CONTAINER_FIELD = {
