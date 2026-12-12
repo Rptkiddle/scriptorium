@@ -30,7 +30,7 @@ def world(db, empty_schema, tmp_path):
         admit(db, {"itemType": "journalArticle", "title": title, "DOI": f"10.1/{n}",
                    "date": "2024", "abstractNote": title + ", studied at length.",
                    "creators": [{"creatorType": "author", "lastName": "Lovelace",
-                                 "firstName": "Ada"}]}, "venue")
+                                 "firstName": "Ada"}]}, "surveillance")
     embed_pending_items(db, FakeEmbedder())
     db.commit()
     path = tmp_path / "s.toml"

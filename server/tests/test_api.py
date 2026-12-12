@@ -55,7 +55,7 @@ class Registry:
 @pytest.fixture
 def world(db, empty_schema, tmp_path):
     """A collection, two members, and a client holding the first member's login."""
-    keys = [admit(db, p, "venue")[0] for p in PAPERS]
+    keys = [admit(db, p, "surveillance")[0] for p in PAPERS]
     db.execute("UPDATE items SET has_extractions = true WHERE key = %s", (keys[0],))
     db.execute("INSERT INTO item_licences (item, licence) VALUES (%s, 'cc-by')", (keys[0],))  # open to all
     db.cursor().executemany(
@@ -205,7 +205,7 @@ def test_filters_combine_with_and(world):
     assert total(years=[2021], types=["journalArticle"]) == 1  # all across filters
     assert total(authors=["Terpstra"], year_from=2023) == 1
     assert total(venues=["journal of tests"]) == 4 and total(categories=["Proceedings"]) == 1
-    assert total(has_extractions=True) == 1 and total(provenance=["pdf_upload"]) == 0
+    assert total(has_extractions=True) == 1 and total(provenance=["activity"]) == 0
     assert total(item_keys=world.keys[:2], year_to=2021) == 1
     assert total(added_since="2020-01-01") == 5 and total(added_since="2999-01-01") == 0
     assert total(authors_all=["Terpstra", "Kiddle"]) == 0
@@ -290,7 +290,7 @@ def test_search_passages_skips_artefacts_and_names_the_item(world):
 
 def test_lookup_finds_by_identifier_and_title(world):
     admit(world.db, paper("Echo chambers in online news", "van Aalst", "10.31235/osf.io/pre", 2020,
-                          "preprint", repository="SocArXiv"), "pdf_upload")
+                          "preprint", repository="SocArXiv"), "activity")
     world.db.commit()
     reply = world.client.post("/v1/lookup", json={"inputs": [
         "https://doi.org/10.1000/A", "10.31235/osf.io/pre", "Filter Bubbles, Revisited!", "No such title"]})
@@ -328,7 +328,7 @@ def test_item_in_full_by_either_key(world):
     full = world.client.get(f"/v1/items/{world.keys[0]}").json()
     assert full["details"]["volume"] == "12" and full["passages"] == 3 and full["reproduction_held"] is False
     assert full["licence"] == "cc-by" and full["extractions"] == "open"
-    assert full["creators"][0]["lastName"] == "van Aalst" and full["provenance"] == "venue"
+    assert full["creators"][0]["lastName"] == "van Aalst" and full["provenance"] == "surveillance"
     assert world.client.get(f"/v1/items/{full['citation_key']}").json()["key"] == world.keys[0]
     missing = world.client.get("/v1/items/NOPE")
     assert missing.status_code == 404 and "NOPE" in missing.json()["error"]
@@ -363,7 +363,7 @@ def test_bibtex_in_both_formats(world):
 
 
 def test_reply_never_contains_a_member_name(world):
-    admit(world.db, paper("A uploaded paper", "Lovelace", "10.1000/z", 2024), "pdf_upload",
+    admit(world.db, paper("A uploaded paper", "Lovelace", "10.1000/z", 2024), "activity",
           logins.member(world.db, "ada-lovelace"))
     world.db.commit()
     key = world.db.execute("SELECT key FROM items WHERE doi = '10.1000/z'").fetchone()["key"]
@@ -379,7 +379,7 @@ def test_reply_never_contains_a_member_name(world):
     text = " ".join(r.text for r in replies).lower()
     assert "ada-lovelace" not in text and "grace-hopper" not in text
     assert "provenance_member" not in text and '"member"' not in text
-    assert '"provenance":"pdf_upload"' in text.replace(" ", "")  # the kind is shown
+    assert '"provenance":"activity"' in text.replace(" ", "")  # the kind is shown
 
 
 def test_openapi_file_is_current(world):

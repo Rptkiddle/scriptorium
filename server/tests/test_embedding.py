@@ -54,7 +54,7 @@ def test_item_document_takes_the_first_500_words_of_a_long_abstract():
 
 
 def test_pending_items_get_vectors(db, monkeypatch):
-    keys = [admit(db, paper(n, "About echo chambers." if n == 0 else ""), "venue")[0]
+    keys = [admit(db, paper(n, "About echo chambers." if n == 0 else ""), "surveillance")[0]
             for n in range(5)]
     embedder = Recording()
     monkeypatch.setattr(embedding, "BATCHES_AT_ONCE", 1)
@@ -70,7 +70,7 @@ def test_pending_items_get_vectors(db, monkeypatch):
 
 
 def test_artefact_passages_get_no_vector(db):
-    key, _ = admit(db, paper(1), "pdf_upload")
+    key, _ = admit(db, paper(1), "activity")
     db.cursor().executemany(
         "INSERT INTO passages (item, idx, part, text, embed_text, artefact)"
         " VALUES (%s, %s, 'body', %s, %s, %s)",
@@ -86,9 +86,9 @@ def test_artefact_passages_get_no_vector(db):
 
 
 def test_an_embedder_of_another_revision_is_refused(db):
-    admit(db, paper(1), "venue")
+    admit(db, paper(1), "surveillance")
     embed_pending_items(db, Recording("rev-a"))
-    admit(db, paper(2), "venue")
+    admit(db, paper(2), "surveillance")
     with pytest.raises(RuntimeError, match="rev-a.*rev-b"):
         embed_pending_items(db, Recording("rev-b"))
     assert embed_pending_items(db, Recording("rev-a")) == 1
@@ -179,7 +179,7 @@ def test_pending_embedding_stops_at_its_limit(db):
     from scriptorium_server.embedding import embed_pending
 
     for n in range(5):
-        admit(db, paper(n), "venue")
+        admit(db, paper(n), "surveillance")
     embedder = Recording()
     assert embed_pending(db, embedder, batch_size=2, limit=3) == (3, 0)
     assert embed_pending(db, embedder, batch_size=2, limit=3) == (2, 0)

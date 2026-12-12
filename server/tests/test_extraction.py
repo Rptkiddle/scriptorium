@@ -177,7 +177,7 @@ def job(payload, member=None):
 
 
 def test_a_donated_pdf_becomes_passages_and_one_stripped_file(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     db.commit()
     pdf = pdf_upload()
     context = ctx()
@@ -194,7 +194,7 @@ def test_a_donated_pdf_becomes_passages_and_one_stripped_file(db, ctx, pdf_uploa
 
 
 def test_wrong_document_fails_and_is_not_kept(db, ctx, pdf_upload, tmp_path):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     member = logins.member(db, "ada")
     pdf = pdf_upload()
     wrong = FakeTeiGrobid(tei_of("A model of opinion dynamics", ["Smith"]))
@@ -227,12 +227,12 @@ def test_donation_outside_collection_creates_item(db, ctx, pdf_upload):
     item = db.execute("SELECT key, provenance_kind, provenance_member, has_extractions,"
                       " embedding IS NOT NULL AS has_vector FROM items").fetchone()
     assert (item["provenance_kind"], item["provenance_member"], item["has_extractions"]) == (
-        "pdf_upload", member, True)
+        "activity", member, True)
     assert item["has_vector"]  # item search can find it
 
 
 def test_the_doi_on_the_first_page_names_the_publication_when_none_is_given(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     db.commit()
     process(db, job({"file": str(pdf_upload())}), ctx())
     assert db.execute("SELECT item FROM reproductions").fetchone()["item"] == key
@@ -247,7 +247,7 @@ def test_an_unknown_identifier_is_refused_and_the_file_let_go(db, ctx, pdf_uploa
 
 
 def test_grobid_unavailable_keeps_the_file_for_another_try(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     db.commit()
     pdf = pdf_upload()
     with pytest.raises(GrobidUnavailable):
@@ -256,7 +256,7 @@ def test_grobid_unavailable_keeps_the_file_for_another_try(db, ctx, pdf_upload):
 
 
 def test_the_awaited_seed_pdf_is_stored_without_parsing(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     pdf = pdf_upload()
     db.execute("INSERT INTO reproduction_fingerprints (md5, item) VALUES (%s, %s)", (digest(pdf, "md5"), key))
     db.commit()
@@ -268,7 +268,7 @@ def test_the_awaited_seed_pdf_is_stored_without_parsing(db, ctx, pdf_upload):
 
 
 def test_an_item_with_a_pdf_keeps_it(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     db.execute("INSERT INTO reproductions (sha256, item, bytes) VALUES ('s0', %s, 1)", (key,))
     db.commit()
     pdf = pdf_upload()
@@ -279,7 +279,7 @@ def test_an_item_with_a_pdf_keeps_it(db, ctx, pdf_upload):
 
 def test_an_arxiv_id_on_the_first_page_names_the_publication_when_none_is_given(db, ctx, pdf_upload):
     record = {**RECORD, "itemType": "preprint", "DOI": "", "archiveID": "arXiv:2501.01234"}
-    key, _ = collection.admit(db, record, "venue")
+    key, _ = collection.admit(db, record, "surveillance")
     db.commit()
     arxiv_tei = tei_of(TITLE).replace(b"</biblStruct>", b'<idno type="arXiv">arXiv:2501.01234v2</idno></biblStruct>')
     process(db, job({"file": str(pdf_upload())}), ctx(grobid=FakeTeiGrobid(arxiv_tei)))
@@ -288,7 +288,7 @@ def test_an_arxiv_id_on_the_first_page_names_the_publication_when_none_is_given(
 
 def test_an_arxiv_stamp_with_version_and_category_names_the_publication(db, ctx, pdf_upload):
     record = {**RECORD, "itemType": "preprint", "DOI": "", "archiveID": "arXiv:2501.01234"}
-    key, _ = collection.admit(db, record, "venue")
+    key, _ = collection.admit(db, record, "surveillance")
     db.commit()
     stamp = b'<idno type="arXiv">arXiv:2501.01234v2[cs.SI]</idno></biblStruct>'
     process(db, job({"file": str(pdf_upload())}),
@@ -297,7 +297,7 @@ def test_an_arxiv_stamp_with_version_and_category_names_the_publication(db, ctx,
 
 
 def test_a_misread_doi_on_the_first_page_gives_way_to_the_title(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     db.commit()
     misread = tei_of(TITLE, ["Lovelace"], "10.1000/ab")  # cut short: the registry has no such DOI
     process(db, job({"file": str(pdf_upload())}),
@@ -320,7 +320,7 @@ from scriptorium_server import access  # noqa: E402
 
 
 def test_the_member_whose_pdf_is_stored_may_read_its_extractions(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
     process(db, job({"file": str(pdf_upload()), "item": key}, ada), ctx())
     assert access.granted(db, key, ada) and not access.granted(db, key, grace)
@@ -328,7 +328,7 @@ def test_the_member_whose_pdf_is_stored_may_read_its_extractions(db, ctx, pdf_up
 
 
 def test_the_stored_file_sent_again_earns_access_without_a_parse(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
     first = pdf_upload()
     data = first.read_bytes()
@@ -343,7 +343,7 @@ def test_the_stored_file_sent_again_earns_access_without_a_parse(db, ctx, pdf_up
 
 
 def test_another_copy_earns_access_only_when_it_is_the_publication(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
     process(db, job({"file": str(pdf_upload()), "item": key}, ada), ctx())
 
@@ -365,7 +365,7 @@ def test_another_copy_earns_access_only_when_it_is_the_publication(db, ctx, pdf_
 
 
 def test_an_upload_for_an_open_full_text_is_let_go_unchecked(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
     process(db, job({"file": str(pdf_upload()), "item": key}, ada), ctx())
     access.record_licence(db, key, "cc-by")
@@ -378,7 +378,7 @@ def test_an_upload_for_an_open_full_text_is_let_go_unchecked(db, ctx, pdf_upload
 
 
 def test_the_licence_is_read_when_a_pdf_arrives(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     asked = []
 
     def read(conn, item):
@@ -395,7 +395,7 @@ def storing(context, value):
 
 
 def test_with_storage_off_the_full_text_is_made_and_the_pdf_is_not_kept(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     ada = logins.member(db, "ada")
     pdf = pdf_upload()
     context = storing(ctx(), "off")
@@ -409,7 +409,7 @@ def test_with_storage_off_the_full_text_is_made_and_the_pdf_is_not_kept(db, ctx,
 
 
 def test_with_storage_off_the_same_file_sent_again_earns_access_without_a_parse(db, ctx, pdf_upload):
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
     first = pdf_upload()
     data = first.read_bytes()
@@ -433,9 +433,9 @@ def test_with_storage_off_the_same_file_sent_again_earns_access_without_a_parse(
 
 
 def test_storage_open_keeps_only_the_pdf_of_an_open_publication(db, ctx, pdf_upload):
-    closed, _ = collection.admit(db, RECORD, "venue")
+    closed, _ = collection.admit(db, RECORD, "surveillance")
     opened, _ = collection.admit(db, {**RECORD, "DOI": "10.1000/open", "title": TITLE + " again"},
-                                 "venue")
+                                 "surveillance")
     access.record_licence(db, opened, "cc-by")
     db.commit()
     process(db, job({"file": str(pdf_upload("a.pdf")), "item": closed}), storing(ctx(), "open"))
@@ -449,7 +449,7 @@ def test_storage_open_keeps_only_the_pdf_of_an_open_publication(db, ctx, pdf_upl
 def test_discard_deletes_the_held_pdfs_the_setting_does_not_keep(db, ctx, pdf_upload):
     from scriptorium_server import reproductions
 
-    key, _ = collection.admit(db, RECORD, "venue")
+    key, _ = collection.admit(db, RECORD, "surveillance")
     ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
     first = pdf_upload()
     data = first.read_bytes()

@@ -22,7 +22,7 @@ def world(db, empty_schema, tmp_path, monkeypatch):
     """Five items and two members, each with a client."""
     monkeypatch.setenv("SCRIPTORIUM_COMMIT", "abc1234")
     keys = [admit(db, {"itemType": "journalArticle", "title": title, "DOI": f"10.1/{n}",
-                       "date": "2021", "abstractNote": title, "creators": []}, "venue")[0]
+                       "date": "2021", "abstractNote": title, "creators": []}, "surveillance")[0]
             for n, title in enumerate(TITLES)]
     embed_pending_items(db, FakeEmbedder())
     logins.switch_on(tmp_path / "s.toml")

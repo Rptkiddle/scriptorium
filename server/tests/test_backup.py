@@ -25,7 +25,7 @@ NOW = datetime(2026, 11, 13, 3, 30)
 def filled(db, tmp_path):
     """A database with an item, a passage with a vector, a member, a held PDF
     and a usage-log row; a data folder with that PDF and a parsed text."""
-    key, _ = admit(db, RECORD, "venue")
+    key, _ = admit(db, RECORD, "surveillance")
     logins.member(db, "ada")
     vector = "[" + ",".join(["0.5"] * 256) + "]"
     db.execute("INSERT INTO passages (item, idx, part, text, embedding) VALUES (%s, 0, 'body', %s, %s)",

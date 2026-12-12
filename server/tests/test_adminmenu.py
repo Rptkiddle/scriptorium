@@ -26,7 +26,7 @@ def world(db, empty_schema, tmp_path):
                        " subscribed) VALUES ('Journal of Tests', 'openalex', 'S1', 'A Press',"
                        " 'Journals', true) RETURNING id").fetchone()["id"]
     key, _ = admit(db, {"itemType": "journalArticle", "title": "Echo chambers", "DOI": "10.1/a",
-                        "date": "2021", "creators": []}, "venue")
+                        "date": "2021", "creators": []}, "surveillance")
     db.execute("UPDATE items SET venue_id = %s WHERE key = %s", (venue, key))
     logins.switch_on(path)
     provider = logins.Provider()

@@ -49,7 +49,7 @@ def pdf_bytes(note="a") -> bytes:
 
 @pytest.fixture
 def world(db, empty_schema, tmp_path):
-    key, _ = admit(db, RECORD, "venue")
+    key, _ = admit(db, RECORD, "surveillance")
     provider = logins.Provider()
     ada, grace = "ada", "grace"
     for name in (ada, grace):
@@ -120,7 +120,7 @@ def test_progress_shows_only_own_donations(world):
 
 
 def test_a_rejected_donation_shows_its_reason(world):
-    admit(world.db, {**RECORD, "title": "A different paper altogether", "DOI": "10.1000/zzz"}, "venue")
+    admit(world.db, {**RECORD, "title": "A different paper altogether", "DOI": "10.1000/zzz"}, "surveillance")
     world.db.commit()
     pdf_upload(world.ada, pdf_bytes(), identifier="10.1000/zzz")
     world.work()

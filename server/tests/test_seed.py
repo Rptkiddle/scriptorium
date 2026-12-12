@@ -99,8 +99,8 @@ def test_seed_counts_match_source(db, index, records, member, tmp_path):
     rows = db.execute("SELECT key, provenance_kind, has_extractions, category, publisher FROM items"
                       " ORDER BY key").fetchall()
     assert [(r["key"], r["provenance_kind"], r["has_extractions"]) for r in rows] == [
-        ("AAAA2222", "pdf_upload", True), ("BBBB3333", "pdf_upload", False),
-        ("CCCC4444", "pdf_upload", False)]
+        ("AAAA2222", "activity", True), ("BBBB3333", "activity", False),
+        ("CCCC4444", "activity", False)]
     assert {(r["category"], r["publisher"]) for r in rows} == {("Journals", "Test Press")}
     assert db.execute("SELECT name FROM venues").fetchall() == [{"name": "Journal of Tests (JoT)"}]
     assert db.execute("SELECT md5, item FROM reproduction_fingerprints").fetchall() == [
@@ -197,7 +197,7 @@ def test_an_item_whose_identifier_is_held_is_skipped_and_listed(db, index, recor
     from scriptorium_server.items import admit
 
     held, _ = admit(db, {"itemType": "journalArticle", "title": "On Forms", "DOI": "10.1000/B"},
-                    "venue")
+                    "surveillance")
     counts = seed(db, index, member, records)
     assert counts["created"] == 2
     assert counts["collisions"] == [f"BBBB3333: its identifier belongs to {held}"]

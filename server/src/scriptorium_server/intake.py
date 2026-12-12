@@ -90,7 +90,7 @@ def admit_record(conn: psycopg.Connection, record: dict, work_id: str, venue: di
     if held:
         key, outcome = held, "held"
     else:
-        key, new = items.admit(conn, record, "venue", publisher=venue.get("publisher"),
+        key, new = items.admit(conn, record, "surveillance", publisher=venue.get("publisher"),
                                category=venue.get("category"))
         outcome = ("new" if new else "preprint of a held paper" if is_preprint(record)
                    else "replaced another version")

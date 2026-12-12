@@ -163,7 +163,7 @@ class Loader:
         row = {**columns, "key": key, "citation_key": citation_key, "venue_id": venue["id"],
                "publisher": venue.get("publisher") or record.get("publisher"),
                "category": venue.get("category") or "Journals",
-               "provenance_kind": "venue", "openalex_id": work_id or None,
+               "provenance_kind": "surveillance", "openalex_id": work_id or None,
                "licence": openalex.licence(work)}  # kept in item_licences, not in items
         for name in ("other_ids", "creators", "data"):
             row[name] = json.dumps(row[name].obj, ensure_ascii=False)

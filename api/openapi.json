@@ -703,7 +703,7 @@
         "type": "null"
        }
       ],
-      "description": "venue, pdf_upload, activity.",
+      "description": "surveillance (taken from a subscribed venue) or activity (brought in by a member's lookup, import or upload).",
       "title": "Provenance"
      },
      "publishers": {

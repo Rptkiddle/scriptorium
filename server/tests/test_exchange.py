@@ -50,7 +50,7 @@ class Registry:
 @pytest.fixture
 def world(db, empty_schema, tmp_path):
     held, _ = admit(db, record("Slowed canonical progress in large fields of science",
-                               "10.1000/held"), "venue")
+                               "10.1000/held"), "surveillance")
     path = tmp_path / "s.toml"
     logins.switch_on(path)
     settings.set_value("web.address", ADDRESS, path)
@@ -87,7 +87,7 @@ def test_importing_a_bib_file_adds_what_the_registry_knows_and_reports_the_rest(
     world.db.rollback()
     kinds = world.db.execute("SELECT provenance_kind, count(*) AS n FROM items GROUP BY 1"
                              " ORDER BY 1").fetchall()
-    assert {r["provenance_kind"]: r["n"] for r in kinds} == {"activity": 2, "venue": 1}
+    assert {r["provenance_kind"]: r["n"] for r in kinds} == {"activity": 2, "surveillance": 1}
     logged = world.db.execute("SELECT inputs FROM usage_log WHERE request = 'bibtex/import'"
                               ).fetchone()["inputs"]
     assert logged == {"characters": len(BIB), "collection": "From my file"}  # not the file

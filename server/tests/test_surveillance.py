@@ -70,7 +70,7 @@ def test_admits_new_papers_under_their_venue_and_counts_the_rest(db, venues, sou
     assert result["type: editorial"] == 1 and result["language: de"] == 1
     assert result["retracted"] == 1 and result["venues"] == 3
     row = db.execute("SELECT * FROM items WHERE openalex_id = 'W2'").fetchone()
-    assert row["venue_id"] == venues[1]["id"] and row["provenance_kind"] == "venue"
+    assert row["venue_id"] == venues[1]["id"] and row["provenance_kind"] == "surveillance"
     assert row["publisher"] == "A Press" and row["embedding"] is None  # the worker embeds it
     lines = [json.loads(line) for line in (tmp_path / "counts.jsonl").read_text().splitlines()]
     assert [(r["venue"], r["new"]) for r in lines] == [("Journal of Communication", 1),

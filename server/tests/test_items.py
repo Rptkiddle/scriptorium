@@ -32,7 +32,7 @@ def count(db):
 
 
 def test_a_new_record_becomes_an_item_with_its_fields(db):
-    key, created = admit(db, PUBLISHED, "venue")
+    key, created = admit(db, PUBLISHED, "surveillance")
     row = get(db, key)
     assert created and len(key) == 8
     assert (row["type"], row["title"], row["year"], row["doi"]) == (
@@ -47,7 +47,7 @@ def test_a_new_record_becomes_an_item_with_its_fields(db):
 
 
 def test_admit_twice_gives_one_item(db):
-    first = admit(db, PUBLISHED, "venue")
+    first = admit(db, PUBLISHED, "surveillance")
     again = admit(db, {**PUBLISHED, "DOI": "https://doi.org/10.1000/JOURNAL.1"}, "activity")
     assert again == (first[0], False) and count(db) == 1
 
@@ -56,7 +56,7 @@ def test_two_sessions_admitting_at_once_give_one_item(db, empty_schema):
     """Review focus 1: a surveillance run and a member's lookup bring the same
     publication at the same moment."""
     db.execute("SELECT 1")  # the first session is inside a transaction of its own
-    key, created = admit(db, PUBLISHED, "venue")  # admitted, not yet committed
+    key, created = admit(db, PUBLISHED, "surveillance")  # admitted, not yet committed
     result = []
 
     def second_session():
@@ -92,8 +92,8 @@ def test_many_sessions_admitting_the_same_new_publication_give_one_item(db, empt
 
 
 def test_a_preprint_of_a_held_paper_is_recorded_on_it(db):
-    key, _ = admit(db, PUBLISHED, "venue")
-    assert admit(db, PREPRINT, "pdf_upload") == (key, False) and count(db) == 1
+    key, _ = admit(db, PUBLISHED, "surveillance")
+    assert admit(db, PREPRINT, "activity") == (key, False) and count(db) == 1
     row = get(db, key)
     assert row["other_ids"] == ["doi:10.31235/osf.io/abcde"]
     assert row["data"]["extra"] == "SocArXiv: 10.31235/osf.io/abcde"
@@ -101,9 +101,9 @@ def test_a_preprint_of_a_held_paper_is_recorded_on_it(db):
 
 
 def test_preprint_identifier_finds_published_item(db):
-    key, _ = admit(db, PUBLISHED, "venue")
-    admit(db, PREPRINT, "pdf_upload")
-    admit(db, ARXIV, "pdf_upload")
+    key, _ = admit(db, PUBLISHED, "surveillance")
+    admit(db, PREPRINT, "activity")
+    admit(db, ARXIV, "activity")
     assert holder(db, ["doi:10.31235/osf.io/abcde"]) == key
     assert holder(db, ["arxiv:2603.13270"]) == key
     assert holder(db, ["doi:10.9999/unknown"]) is None
@@ -113,11 +113,11 @@ def test_preprint_identifier_finds_published_item(db):
 
 
 def test_a_published_version_replaces_its_preprint_and_keeps_its_identifier(db):
-    key, _ = admit(db, PREPRINT, "pdf_upload")
+    key, _ = admit(db, PREPRINT, "activity")
     db.execute("UPDATE items SET embedding = %s WHERE key = %s",
                ("[" + ",".join(["0.1"] * 256) + "]", key))
     cited_as = get(db, key)["citation_key"]
-    assert admit(db, PUBLISHED, "venue") == (key, False) and count(db) == 1
+    assert admit(db, PUBLISHED, "surveillance") == (key, False) and count(db) == 1
     row = get(db, key)
     assert (row["type"], row["doi"], row["abstract"]) == (
         "journalArticle", "10.1000/journal.1", "What we found.")
@@ -130,55 +130,55 @@ def test_a_published_version_replaces_its_preprint_and_keeps_its_identifier(db):
 
 
 def test_a_second_preprint_is_recorded_on_the_first_and_carried_to_the_published(db):
-    key, _ = admit(db, PREPRINT, "pdf_upload")
-    assert admit(db, ARXIV, "pdf_upload") == (key, False)
+    key, _ = admit(db, PREPRINT, "activity")
+    assert admit(db, ARXIV, "activity") == (key, False)
     assert get(db, key)["other_ids"] == ["arxiv:2603.13270"]
-    admit(db, PUBLISHED, "venue")
+    admit(db, PUBLISHED, "surveillance")
     assert get(db, key)["other_ids"] == ["arxiv:2603.13270", "doi:10.31235/osf.io/abcde"]
 
 
 def test_provenance_kind_is_kept_from_first_admission(db):
     member = logins.member(db, "m")
-    key, _ = admit(db, PREPRINT, "pdf_upload", member)
+    key, _ = admit(db, PREPRINT, "activity", member)
     admit(db, PREPRINT, "activity")
-    admit(db, PUBLISHED, "venue")
+    admit(db, PUBLISHED, "surveillance")
     row = get(db, key)
-    assert (row["provenance_kind"], row["provenance_member"]) == ("pdf_upload", member)
+    assert (row["provenance_kind"], row["provenance_member"]) == ("activity", member)
 
 
 def test_registry_links_match_whatever_the_title(db):
-    key, _ = admit(db, PUBLISHED, "venue")
+    key, _ = admit(db, PUBLISHED, "surveillance")
     renamed = record("preprint", "An Earlier Working Title", "Terpstra", "10.31235/osf.io/zzzzz",
                      repository="SocArXiv")
     relation = {"is-preprint-of": [{"id-type": "doi", "id": "10.1000/journal.1"}]}
-    assert admit(db, renamed, "pdf_upload", relation=relation) == (key, False)
-    assert admit(db, {**renamed, "DOI": "10.31235/osf.io/yyyyy"}, "pdf_upload")[1] is True
+    assert admit(db, renamed, "activity", relation=relation) == (key, False)
+    assert admit(db, {**renamed, "DOI": "10.31235/osf.io/yyyyy"}, "activity")[1] is True
 
 
 def test_two_published_items_with_one_title_are_two_items(db):
-    admit(db, PUBLISHED, "venue")
+    admit(db, PUBLISHED, "surveillance")
     extension = record("conferencePaper", "Echo Chambers Revisited", "Terpstra", "10.1145/1.2",
                        proceedingsTitle="Proceedings of Tests")
-    key, created = admit(db, extension, "venue")
+    key, created = admit(db, extension, "surveillance")
     assert created and count(db) == 2
     assert get(db, key)["citation_key"] == "terpstraEchoChambersRevisited2026a"
 
 
 def test_same_title_by_other_authors_is_another_item(db):
-    admit(db, PUBLISHED, "venue")
+    admit(db, PUBLISHED, "surveillance")
     assert admit(db, record("preprint", "Echo Chambers Revisited", "Wiersma",
-                            "10.31235/osf.io/other"), "pdf_upload")[1] is True
+                            "10.31235/osf.io/other"), "activity")[1] is True
 
 
 def test_a_preprint_without_an_identifier_is_kept_as_its_own_item(db):
-    admit(db, PUBLISHED, "venue")
-    assert admit(db, record("preprint", "Echo Chambers Revisited", "Terpstra"), "pdf_upload")[1]
+    admit(db, PUBLISHED, "surveillance")
+    assert admit(db, record("preprint", "Echo Chambers Revisited", "Terpstra"), "activity")[1]
 
 
 def test_every_name_form_of_a_creator_is_indexed(db):
     paper = record("journalArticle", "Names", "van Aalst", "10.1000/n")
     paper["creators"].append({"creatorType": "author", "name": "Müller-Lüdenscheidt"})
-    key, _ = admit(db, paper, "venue")
+    key, _ = admit(db, paper, "surveillance")
     rows = db.execute("SELECT name_key, position FROM item_creators WHERE item = %s"
                       " ORDER BY position, name_key", (key,)).fetchall()
     assert [(r["name_key"], r["position"]) for r in rows] == [
@@ -187,7 +187,7 @@ def test_every_name_form_of_a_creator_is_indexed(db):
 
 def test_a_record_may_bring_its_own_keys_and_placement(db):
     seeded = {**PUBLISHED, "key": "ABCD2345", "citationKey": "terpstraEcho2026"}
-    key, _ = admit(db, seeded, "pdf_upload", publisher="Test Press", category="Journals")
+    key, _ = admit(db, seeded, "activity", publisher="Test Press", category="Journals")
     row = get(db, key)
     assert (key, row["citation_key"], row["publisher"]) == (
         "ABCD2345", "terpstraEcho2026", "Test Press")
@@ -199,7 +199,7 @@ def test_a_record_may_bring_its_own_keys_and_placement(db):
                                  {"title": "No type"}])
 def test_a_record_without_type_or_title_is_refused(db, bad):
     with pytest.raises(ValueError, match="needs a type and a title"):
-        admit(db, bad, "venue")
+        admit(db, bad, "surveillance")
     assert count(db) == 0
 
 
@@ -223,7 +223,7 @@ def test_a_type_the_collection_cannot_hold_is_never_admitted(db, kind):
     with pytest.raises(items.NotAdmitted):
         items.admit(db, {"itemType": kind, "title": "Not a kind that is held"}, "activity")
     with pytest.raises(items.NotAdmitted):
-        items.insert(db, {"itemType": kind, "title": "Not a kind that is held"}, "pdf_upload")
+        items.insert(db, {"itemType": kind, "title": "Not a kind that is held"}, "activity")
     assert db.execute("SELECT count(*) AS n FROM items").fetchone()["n"] == 0
 
 

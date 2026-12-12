@@ -31,7 +31,7 @@ def test_new_works_are_written_in_batches_with_their_creators(db, venue, tmp_pat
     row = db.execute("SELECT * FROM items WHERE doi = '10.1234/n5'").fetchone()
     assert row["openalex_id"] == "W5" and row["venue_id"] == venue["id"]
     assert row["publisher"] == "Oxford University Press" and row["category"] == "Journals"
-    assert row["provenance_kind"] == "venue" and row["year"] == 2022
+    assert row["provenance_kind"] == "surveillance" and row["year"] == 2022
     assert row["creators"][0]["lastName"] == "Lovelace" and row["data"]["volume"] == "1"
     assert row["embedding"] is None and pending(db)["items"]
     assert db.execute("SELECT count(*) AS n FROM item_creators WHERE item = %s",
@@ -67,12 +67,12 @@ def test_a_second_run_adds_nothing(db, venue, tmp_path):
 
 def test_held_papers_go_one_by_one(db, venue, tmp_path):
     held = items.insert(db, {"itemType": "journalArticle", "title": "Something else entirely",
-                             "DOI": "10.1234/n1"}, "pdf_upload")
+                             "DOI": "10.1234/n1"}, "activity")
     preprint = items.insert(db, {
         "itemType": "preprint", "title": "A paper numbered 2 on news", "repository": "SocArXiv",
         "DOI": "10.31235/osf.io/abcde",
         "creators": [{"creatorType": "author", "firstName": "Ada", "lastName": "Lovelace"}]},
-        "pdf_upload")
+        "activity")
     db.commit()
     result = load.Loader(db).load_venue(venue, save(tmp_path, "S1", [work(1), work(2), work(3)]))
     assert result["held"] == 1 and result["replaced another version"] == 1 and result["new"] == 1

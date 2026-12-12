@@ -55,7 +55,7 @@ the number alone).
 - One item in full -> item. Values a filter can take -> facets. Entries for a .bib file -> bibtex.
 
 Filters (one object, for all find tools): authors, authors_all, years, year_from, year_to, \
-venues, publishers, categories, types, has_extractions, added_since (YYYY-MM-DD), provenance, \
+venues, publishers, categories, types, has_extractions, added_since (YYYY-MM-DD), provenance (surveillance or activity), \
 collections (the member's own, by number or name), text (words the item must hold: \
 "a phrase", `or`, -word) with text_in (all, title, abstract, authors or venue). \
 Values within one filter match any; different filters must all hold. Resolve venue, publisher \
