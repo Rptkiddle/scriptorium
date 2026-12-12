@@ -152,9 +152,20 @@ def worker_context(conn, current: settings.Settings, made: list):
             grobid=Grobid(str(current["grobid.address"])), tei=TeiStore(_data(current) / "tei"),
             files=FileStore(_data(current)),
             embedder=RealEmbedder(revision=embedding.stored_revision(conn) or None),
-            registry=crossref.fetch, batch_size=int(current["embedding.batch_size"]),
+            registry=_registry(current), batch_size=int(current["embedding.batch_size"]),
             licence=licences.reader(apis.http_session("licence"), _openalex_key(current))))
     return made[0]
+
+
+def _registry(current: settings.Settings):
+    """The registry lookup with the setting collection.admitted_types, read
+    at each call, so a change takes effect at once."""
+    from scriptorium_server.sources import crossref
+
+    def fetch(kind: str, value: str):
+        return crossref.fetch(kind, value,
+                              admitted=settings.admitted_types(settings.load(current.path)))
+    return fetch
 
 
 def _openalex_key(current: settings.Settings) -> str:
@@ -283,7 +294,7 @@ def serve(host: Annotated[str, typer.Option(help="The address to listen on.")] =
     typer.echo(f"Embedding model revision {embedder.revision or '?'} on {embedder.device}.")
     # No access log: it would print each caller's network address, which
     # this server does not record. The usage log holds every request.
-    uvicorn.run(create_app(pool.connection, embedder, current, crossref.fetch,
+    uvicorn.run(create_app(pool.connection, embedder, current, _registry(current),
                            current=settings.load),
                 host=host, port=port, access_log=False)
 
@@ -333,7 +344,8 @@ def seed(
     runs_dir = Path(str(settings.load()["data.folder"])) / "runs"
     with connect() as conn:
         try:
-            counts = seeding.seed(conn, index, member, records, runs_dir)
+            counts = seeding.seed(conn, index, member, records, runs_dir,
+                                  admitted=settings.admitted_types(settings.load()))
         except (ValueError, OSError) as exc:
             _fail(str(exc))
     typer.echo(seeding.summary_line(counts) + ".")

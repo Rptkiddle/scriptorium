@@ -232,7 +232,10 @@ def _resolve(conn: psycopg.Connection, identifier: str, member: int | None,
         return key
     if registry is None:
         raise Rejected(f"{identifier} is not in the collection")
-    known = registry(kind, value)  # RegistryUnavailable: the job can run again
+    try:
+        known = registry(kind, value)  # RegistryUnavailable: the job can run again
+    except items.NotAdmitted as exc:
+        raise Rejected(str(exc)) from exc
     if known is None:
         raise Rejected(f"the registry does not know {identifier}")
     record, relation = known

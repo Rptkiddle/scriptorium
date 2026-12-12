@@ -476,11 +476,11 @@ def test_discard_deletes_the_held_pdfs_the_setting_does_not_keep(db, ctx, pdf_up
 
 def test_a_pdf_of_a_book_chapter_is_refused_and_no_item_is_made(db, ctx, pdf_upload):
     def registry(kind, value):
-        return {"itemType": "bookSection", "title": "A chapter", "DOI": value,
-                "creators": CREATORS}, None
+        raise collection.NotAdmitted("Scriptorium does not admit this kind of publication"
+                                     " (Crossref type book-chapter)")
 
     pdf = pdf_upload()
-    with pytest.raises(Rejected, match="journal articles, conference papers and preprints only"):
+    with pytest.raises(Rejected, match="Crossref type book-chapter"):
         process(db, job({"file": str(pdf), "identifier": "10.1000/chapter"}),
                 ctx(registry=registry))
     assert not pdf.exists()

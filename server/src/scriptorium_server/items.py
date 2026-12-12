@@ -25,6 +25,7 @@ import secrets
 import psycopg
 from psycopg.types.json import Jsonb
 
+from scriptorium_server.sources.crossref import NotAdmitted, item_types
 from scriptorium_server.citekeys import generate_citekey, unique_key
 from scriptorium_server.identity import (
     VersionIndex,
@@ -38,14 +39,12 @@ from scriptorium_server.identity import (
 )
 
 PROVENANCE = ("venue", "pdf_upload", "activity")
-# The kinds of publication the collection holds; a record of any other type
-# (a book, a book chapter, a presentation) is not admitted.
-ADMITTED = ("journalArticle", "conferencePaper", "preprint")
-_KIND_NAMES = {"book": "a book", "bookSection": "a book chapter", "presentation": "a presentation"}
 _KEY_ALPHABET = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ"  # Zotero's: no 0, 1, O
 _VENUE_FIELDS = ("publicationTitle", "proceedingsTitle", "repository", "bookTitle")
 _CATEGORIES = {"journalArticle": "Journals", "conferencePaper": "Proceedings",
-               "preprint": "Preprints"}
+               "preprint": "Preprints", "report": "Reports", "thesis": "Theses",
+               "peerReview": "Peer reviews", "standard": "Standards",
+               "book": "Books", "bookSection": "Books"}
 # Record fields held in columns of their own; the rest go to `data`.
 _COLUMN_FIELDS = {"key", "citationKey", "itemType", "title", "abstractNote", "date", "DOI",
                   "creators", "publisher"}
@@ -167,18 +166,15 @@ def _citation_key(conn: psycopg.Connection, record: dict) -> str:
     return unique_key(base, {row["citation_key"] for row in rows})
 
 
-class NotAdmitted(ValueError):
-    """The record is of a kind the collection does not hold; the message
-    says so in words a member can read."""
-
-
-def check_kind(record: dict) -> None:
-    """NotAdmitted unless the record is a journal article, a conference
-    paper or a preprint."""
+def check_kind(record: dict, admitted=None) -> None:
+    """NotAdmitted unless the record's type is one that the admitted
+    Crossref types are held as (the setting collection.admitted_types;
+    default: every type the collection can hold). The registry applies the
+    setting to what members bring in (sources.crossref.fetch); this is the
+    same rule for a record that comes another way."""
     kind = record.get("itemType")
-    if kind and kind not in ADMITTED:
-        raise NotAdmitted("Scriptorium holds journal articles, conference papers and preprints"
-                          f" only; this is {_KIND_NAMES.get(kind, f'of type {kind}')}")
+    if kind and kind not in item_types(admitted):
+        raise NotAdmitted(f"Scriptorium does not admit items of type {kind}")
 
 
 def insert(conn, record, provenance_kind, member=None, publisher=None, category=None,
@@ -186,7 +182,7 @@ def insert(conn, record, provenance_kind, member=None, publisher=None, category=
     """Create an item from a record without looking for other versions of
     it; returns its key. For callers whose records are already one per
     publication (the seed import); everything else goes through admit().
-    NotAdmitted for a record of a kind the collection does not hold."""
+    NotAdmitted for a record of a type the collection cannot hold."""
     check_kind(record)
     key = (record.get("key") or "").strip() or _new_key(conn)
     values = {"key": key, "citation_key": _citation_key(conn, record),
@@ -252,7 +248,7 @@ def admit(conn: psycopg.Connection, record: dict, provenance_kind: str,
     for another version. `publisher` and `category` place the item when the
     caller knows them. Provenance is set when an item is created and never
     changed afterwards. ValueError for a record without a type or title;
-    NotAdmitted (a ValueError) for a kind the collection does not hold."""
+    NotAdmitted (a ValueError) for a type the collection cannot hold."""
     check_kind(record)
     if provenance_kind not in PROVENANCE:
         raise ValueError(f"provenance must be one of {', '.join(PROVENANCE)}")

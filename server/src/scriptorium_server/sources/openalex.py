@@ -95,6 +95,7 @@ def to_record(work: dict, venue: dict | None = None) -> dict:
                 for a in work.get("authorships") or []]
     record = {
         "itemType": "conferencePaper" if proceedings else "journalArticle",
+        "source": "OpenAlex", **({"sourceType": work["type"]} if work.get("type") else {}),
         "title": " ".join((work.get("title") or "").split()),
         "creators": [c for c in creators if c.get("lastName") or c.get("name")],
         "abstractNote": clean_abstract(openalex_abstract(work.get("abstract_inverted_index"))),
@@ -124,6 +125,7 @@ def _preprint_record(work: dict, venue: dict) -> dict:
                 for a in work.get("authorships") or []]
     record = {
         "itemType": "preprint",
+        "source": "OpenAlex", **({"sourceType": work["type"]} if work.get("type") else {}),
         "title": " ".join((work.get("title") or "").split()),
         "creators": [c for c in creators if c.get("lastName") or c.get("name")],
         "abstractNote": clean_abstract(openalex_abstract(work.get("abstract_inverted_index"))),

@@ -34,16 +34,41 @@ def _clean(text: str) -> str:
     return _HTML.sub("", strip_jats(text or ""))
 
 
-# Crossref work type -> Zotero item type (anything else: journalArticle).
+# Crossref work type -> the item type it is held as. A type that is not
+# named here is never admitted: nothing is relabelled as something else.
+# Crossref's own type name is kept with the item (its sourceType).
 _ITEM_TYPES = {
     "journal-article": "journalArticle",
     "proceedings-article": "conferencePaper",
     "posted-content": "preprint",
+    "report": "report", "report-component": "report",
+    "dissertation": "thesis",
+    "peer-review": "peerReview",
+    "standard": "standard",
     "book-chapter": "bookSection", "book-part": "bookSection", "book-section": "bookSection",
     "book-track": "bookSection", "reference-entry": "bookSection",
     "book": "book", "monograph": "book", "edited-book": "book", "reference-book": "book",
     "book-series": "book", "book-set": "book",
 }
+ADMISSIBLE = tuple(_ITEM_TYPES)  # the Crossref types the setting collection.admitted_types may name
+# The setting's value where none is set: articles, conference papers,
+# preprints, reports, dissertations, peer reviews and standards.
+DEFAULT_ADMITTED = ("journal-article", "proceedings-article", "posted-content", "report",
+                    "report-component", "dissertation", "peer-review", "standard")
+
+
+class NotAdmitted(ValueError):
+    """The publication is of a kind the collection does not admit; the
+    message says so in words a member can read."""
+
+
+def item_types(admitted=None) -> set[str]:
+    """The item types the admitted Crossref types (default: every
+    admissible one) are held as."""
+    return {_ITEM_TYPES[t] for t in (ADMISSIBLE if admitted is None else admitted)
+            if t in _ITEM_TYPES}
+
+
 # Each type's venue field for Crossref's container-title.
 _CONTAINER_FIELD = {
     "journalArticle": "publicationTitle", "conferencePaper": "proceedingsTitle",
@@ -59,6 +84,10 @@ _ALLOWED = {
     "preprint": _COMMON | {"repository", "archiveID"},
     "bookSection": _COMMON | {"bookTitle", "publisher", "volume", "pages", "ISBN", "ISSN"},
     "book": _COMMON | {"publisher", "volume", "ISBN", "ISSN"},
+    "report": _COMMON | {"publisher", "pages"},
+    "thesis": _COMMON | {"publisher"},
+    "peerReview": _COMMON | {"publisher"},
+    "standard": _COMMON | {"publisher"},
 }
 
 
@@ -130,6 +159,8 @@ def crossref_record_to_item(record: dict | None, fallback: dict) -> dict:
             del item[k]
     if "DOI" not in allowed and doi:
         item["extra"] = f"DOI: {doi}"
+    if w.get("type"):  # the source's own classification, kept as given
+        item |= {"source": "Crossref", "sourceType": w["type"]}
     return item
 
 
@@ -147,6 +178,9 @@ def datacite_arxiv_to_item(arxiv_id: str, attributes: dict) -> dict:
     year = attributes.get("publicationYear")
     return {
         "itemType": "preprint",
+        "source": "DataCite",
+        **({"sourceType": general} if (general := (attributes.get("types") or {})
+                                       .get("resourceTypeGeneral")) else {}),
         "title": _clean(((attributes.get("titles") or [{}])[0]).get("title", "")),
         "creators": creators,
         "abstractNote": " ".join(_clean(abstract).split()),
@@ -158,14 +192,21 @@ def datacite_arxiv_to_item(arxiv_id: str, attributes: dict) -> dict:
     }
 
 
-def fetch(kind: str, value: str, session: requests.Session | None = None
-          ) -> tuple[dict, dict | None] | None:
+def fetch(kind: str, value: str, session: requests.Session | None = None,
+          admitted=None) -> tuple[dict, dict | None] | None:
     """(record, relation links) for a DOI ("doi") or arXiv ID ("arxiv"), or
-    None when the registry does not know it. RegistryUnavailable when the
-    registry cannot be reached."""
+    None when the registry does not know it. `admitted` names the Crossref
+    types the collection admits (the setting collection.admitted_types;
+    default: every admissible type); NotAdmitted for a publication of any
+    other type, an arXiv preprint counting as posted-content.
+    RegistryUnavailable when the registry cannot be reached."""
     session = session or http_session("lookup")
+    admitted = ADMISSIBLE if admitted is None else admitted
     try:
         if kind == "arxiv":
+            if "posted-content" not in admitted:
+                raise NotAdmitted("Scriptorium does not admit preprints (Crossref type"
+                                  " posted-content)")
             reply = request_json(session, "GET", f"{DATACITE}/dois/10.48550/arxiv.{value}",
                                  not_found={}, attempts=2)
             attributes = (reply.get("data") or {}).get("attributes")
@@ -175,8 +216,11 @@ def fetch(kind: str, value: str, session: requests.Session | None = None
     except (requests.RequestException, RuntimeError) as exc:
         raise RegistryUnavailable(f"{type(exc).__name__}: {exc}") from exc
     work = reply.get("message")
-    if not work:
+    if not work or not _clean((work.get("title") or [""])[0]):
         return None
+    if work.get("type") not in admitted or work.get("type") not in _ITEM_TYPES:
+        raise NotAdmitted("Scriptorium does not admit this kind of publication (Crossref type"
+                          f" {work.get('type') or 'not given'})")
     item = crossref_record_to_item(work, {"doi": value})
     return (item, work.get("relation") or None) if item.get("title") else None
 

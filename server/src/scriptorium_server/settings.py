@@ -6,6 +6,7 @@ must pass and a one-line explanation. The file holds only the values that
 differ from the defaults. Its path is the SCRIPTORIUM_SETTINGS environment
 variable, else /etc/scriptorium/settings.toml. Two settings can also come
 from the environment (ENVIRONMENT), so a container deployment sets them in
+
 one place: SCRIPTORIUM_DATABASE_ADDRESS (with the database password) and
 SCRIPTORIUM_GROBID_ADDRESS (GROBID's container). The file can hold keys for
 outside sources, so it is written readable by its owner only, and secret
@@ -24,6 +25,8 @@ import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+from scriptorium_server.sources.crossref import ADMISSIBLE, DEFAULT_ADMITTED
 
 DEFAULT_PATH = Path("/etc/scriptorium/settings.toml")
 DATABASE_ENV = "SCRIPTORIUM_DATABASE_ADDRESS"
@@ -52,6 +55,15 @@ class Setting:
     effect: str = RESTART  # when a changed value takes effect
     host: bool = False  # changed on the host only: where the installation's parts are, who
     #                     is let in, and how long backups are kept
+
+
+def _types(value) -> tuple[str, ...]:
+    return tuple(part.strip() for part in str(value).split(",") if part.strip())
+
+
+def admitted_types(current: "Settings") -> tuple[str, ...]:
+    """The Crossref types the collection admits (collection.admitted_types)."""
+    return _types(current["collection.admitted_types"])
 
 
 def _between(low: int, high: int) -> Callable[[int], bool]:
@@ -130,6 +142,14 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("limits.uploads_per_day", 500,
             "The most PDFs one member may upload in a day.", _between(1, 100_000),
             "a whole number from 1 to 100000", effect=AT_ONCE),
+    Setting("collection.admitted_types", ", ".join(DEFAULT_ADMITTED),
+            "The kinds of publication members may bring into the collection by a lookup,"
+            " a .bib import or a PDF upload, as Crossref names them, separated by commas."
+            " A publication of any other kind is never added. May name: "
+            + ", ".join(ADMISSIBLE) + ". An arXiv preprint counts as posted-content."
+            " Takes effect at once; items already held are not removed.",
+            lambda v: bool(_types(v)) and all(t in ADMISSIBLE for t in _types(v)),
+            "a comma-separated list of Crossref types", effect=AT_ONCE),
     Setting("files.pdf_download", "on",
             "Whether the server hands held PDFs to members. Set to off where members may"
             " not receive them; full texts stay searchable. Takes effect at once.",

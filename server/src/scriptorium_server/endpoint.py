@@ -44,7 +44,8 @@ with abstracts) and, for many, the full text in passages.
 
 Pick the tool by the question:
 - Is this paper held? (DOI, arXiv ID, exact title) -> lookup. An identifier not held is fetched \
-from the registry and added.
+from the registry and added, when it is a kind of publication this server admits; the \
+result's note says when it is not.
 - Everything matching filters (an author, a venue, years); how many -> list_items (count=0 for \
 the number alone).
 - Papers ABOUT a topic -> search_items. What papers SAY -> search_passages (full texts only).
@@ -302,7 +303,8 @@ def build(api: Callable[[], object]) -> FastMCP:
         one or many at once. An identifier finds the item that answers to it,
         including the published version of a preprint. An identifier the
         collection does not hold is fetched from the registry (Crossref,
-        DataCite), verified and added. Returns one result per input:
+        DataCite), verified and added, unless it is a kind of publication this
+        server does not admit. Returns one result per input:
         found, items, and a note where something needs saying."""
         return await served(ctx, "POST", "/v1/lookup", {"inputs": inputs}, long_list="results")
 

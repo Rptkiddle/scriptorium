@@ -218,10 +218,19 @@ def test_the_identifier_check_is_never_given_one_plan_for_all_values(db):
     assert prepared == 0
 
 
-@pytest.mark.parametrize("kind", ["book", "bookSection", "presentation", "report"])
-def test_only_articles_conference_papers_and_preprints_are_admitted(db, kind):
-    with pytest.raises(items.NotAdmitted, match="only"):
-        items.admit(db, {"itemType": kind, "title": "Not one of the three kinds"}, "activity")
+@pytest.mark.parametrize("kind", ["presentation", "note", "dataset"])
+def test_a_type_the_collection_cannot_hold_is_never_admitted(db, kind):
     with pytest.raises(items.NotAdmitted):
-        items.insert(db, {"itemType": kind, "title": "Not one of the three kinds"}, "pdf_upload")
+        items.admit(db, {"itemType": kind, "title": "Not a kind that is held"}, "activity")
+    with pytest.raises(items.NotAdmitted):
+        items.insert(db, {"itemType": kind, "title": "Not a kind that is held"}, "pdf_upload")
     assert db.execute("SELECT count(*) AS n FROM items").fetchone()["n"] == 0
+
+
+def test_check_kind_follows_the_admitted_crossref_types():
+    admitted = ("journal-article", "dissertation")
+    items.check_kind({"itemType": "journalArticle"}, admitted)
+    items.check_kind({"itemType": "thesis"}, admitted)
+    for kind in ("book", "bookSection", "preprint"):
+        with pytest.raises(items.NotAdmitted):
+            items.check_kind({"itemType": kind}, admitted)

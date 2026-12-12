@@ -168,11 +168,13 @@ def _await_file(conn: psycopg.Connection, md5: str, key: str) -> int:
 
 
 def seed(conn: psycopg.Connection, index_path: Path, member_name: str,
-         records_path: Path | None = None, runs_dir: Path | None = None) -> dict:
+         records_path: Path | None = None, runs_dir: Path | None = None,
+         admitted=None) -> dict:
     """Import the index's items for the member; returns the counts
     {"source", "created", "present", "collisions": [...], "from_records",
     "from_index", "fulltexts", "passages", "awaited_restored"}. With runs_dir, the import keeps
-    a run folder with its report."""
+    a run folder with its report. `admitted` names the Crossref types the
+    collection admits; a record of any other type is skipped and listed."""
     member = members.find(conn, member_name)
     if member is None or member["revoked_at"]:
         raise ValueError(f"no active member named {member_name!r}")
@@ -205,6 +207,7 @@ def seed(conn: psycopg.Connection, index_path: Path, member_name: str,
                 counts["collisions"].append(f"{key}: its identifier belongs to {held}")
                 continue
             try:
+                items.check_kind(record, admitted)
                 items.insert(conn, record, "pdf_upload", member["id"],
                              publisher=next(iter(payload.get("publishers") or []), None),
                              category=next(iter(payload.get("categories") or []), None),
