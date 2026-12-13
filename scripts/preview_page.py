@@ -155,6 +155,10 @@ def answer(path: str, body: dict) -> dict | None:
         found = [e for e in HISTORY if body.get("contains", "").lower() in json.dumps(e).lower()]
         offset = body.get("offset", 0)
         return {"total": len(found), "entries": found[offset:offset + body.get("count", 50)]}
+    if path == "/v1/history/clear":
+        deleted = len(HISTORY)
+        HISTORY.clear()
+        return {"deleted": deleted}
     if path == "/v1/history/show":
         found = next(e for e in HISTORY if e["entry"] == body.get("entry"))
         keys = [i["key"] for i in ITEMS[found["entry"] % 7:][:found["results"]]]

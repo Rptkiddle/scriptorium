@@ -557,6 +557,18 @@
     "title": "CollectionsListBody",
     "type": "object"
    },
+   "ConfirmBody": {
+    "additionalProperties": false,
+    "properties": {
+     "confirm": {
+      "default": false,
+      "title": "Confirm",
+      "type": "boolean"
+     }
+    },
+    "title": "ConfirmBody",
+    "type": "object"
+   },
    "ExportLinkBody": {
     "additionalProperties": false,
     "properties": {
@@ -1850,6 +1862,45 @@
      }
     },
     "summary": "History List"
+   }
+  },
+  "/v1/history/clear": {
+   "post": {
+    "description": "Delete the user's history for good. Only the user can ask, on the\nweb page: a request that comes with an agent's login is refused.",
+    "operationId": "history_clear_v1_history_clear_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConfirmBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response History Clear V1 History Clear Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "History Clear"
    }
   },
   "/v1/history/show": {

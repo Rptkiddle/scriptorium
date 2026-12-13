@@ -259,6 +259,28 @@ def test_a_users_history_is_their_own_searches_from_the_usage_log(world):
     assert post("/v1/history/show", json={"entry": theirs[0]["entry"]}).status_code == 404  # not one's own
 
 
+def test_a_user_clears_their_history_for_good_and_only_on_the_web_page(world):
+    post = world.client.post
+    post("/v1/search/items", json={"query": "echo chambers"})
+    post("/v1/items", json={"filters": {"text": "terpstra"}, "count": 5, "offset": 5})
+    post("/v1/facets", json={"field": "year"})
+    other = {"Authorization": f"Bearer {world.other}"}
+    post("/v1/notice/accept", json={"notice": notice.text_id()}, headers=other)
+    post("/v1/search/items", json={"query": "protein folding"}, headers=other)
+    assert post("/v1/history/clear", json={"confirm": True}).status_code == 403   # an agent's login
+
+    from scriptorium_server import history
+    member = world.db.execute("SELECT id FROM members WHERE subject = 'ada-lovelace'"
+                              " OR name = 'ada-lovelace'").fetchone()["id"]
+    world.db.rollback()
+    assert history.clear(world.db, member) == {"deleted": 2}
+    world.db.commit()
+    assert post("/v1/history", json={}).json()["total"] == 0
+    assert [r["request"] for r in log(world) if r["request"] in ("facets", "search/items")] == [
+        "facets", "search/items"]                                   # other requests, and the other user's
+    assert post("/v1/history", json={}, headers=other).json()["total"] == 1
+
+
 def test_author_names_are_suggested_from_what_is_typed(world):
     def by(first, last, doi):
         record = paper(f"Paper {doi}", last, doi, 2024)

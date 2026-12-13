@@ -194,3 +194,14 @@ def test_the_provider_is_given_the_callback_setting_when_one_is_set(db, empty_sc
     assert sent_back_to() == "https://scr.example.org/auth/callback"
     settings.set_value("web.callback", "http://127.0.0.1:8914/callback", path)
     assert sent_back_to() == "http://127.0.0.1:8914/callback"
+
+
+def test_a_signed_in_user_clears_their_history_on_the_page(world):
+    sign_in(world.browser)
+    agree(world.browser)
+    world.browser.post("/v1/items", json={"filters": {"text": "news"}}, headers=WEB)
+    assert world.browser.post("/v1/history", json={}, headers=WEB).json()["total"] == 1
+    assert world.browser.post("/v1/history/clear", json={}, headers=WEB).status_code == 400  # not confirmed
+    cleared = world.browser.post("/v1/history/clear", json={"confirm": True}, headers=WEB)
+    assert cleared.status_code == 200 and cleared.json() == {"deleted": 1}
+    assert world.browser.post("/v1/history", json={}, headers=WEB).json()["total"] == 0

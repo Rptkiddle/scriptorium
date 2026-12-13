@@ -5,7 +5,8 @@ the items it returned (auth.handle). A history entry is one such row of a
 request that looks for items: a search by meaning, a search in full text, a
 lookup, or a listing by filters. Listing the items of a collection, counting,
 and a later page of a listing are not entries. A user sees their own rows
-only; nothing is written here.
+only. A user may clear their history: the log rows of their searches,
+listings and lookups are then deleted, for good.
 """
 
 import psycopg
@@ -22,6 +23,10 @@ _ENTRY = """l.status = 200 AND (
         AND coalesce(l.inputs -> 'filters', '{}'::jsonb) - 'collections' - 'item_keys' <> '{}'::jsonb))"""
 _RESULTS = ("jsonb_array_length(coalesce(l.reply -> 'ranking', l.reply -> 'passages',"
             " l.reply -> 'results', '[]'::jsonb))")
+
+
+# The requests that look for items: what a history is made of, and what clearing deletes.
+FINDING = ("search/items", "search/passages", "lookup", "items")
 
 
 class NotFound(LookupError):
@@ -79,3 +84,12 @@ def entry(conn: psycopg.Connection, member: int, entry_id: int) -> dict:
     else:
         keys = [r.get("key") for r in reply.get("ranking") or []]
     return {**_shown(row), "keys": list(dict.fromkeys(k for k in keys if k))}
+
+
+def clear(conn: psycopg.Connection, member: int) -> dict:
+    """Delete the user's history: every usage_log row of their searches,
+    listings and lookups (all pages and counts of them too, which hold the
+    same queries). Nothing brings them back. {"deleted": the number of rows}."""
+    deleted = conn.execute("DELETE FROM usage_log WHERE member = %s AND request = ANY(%s)",
+                           (member, list(FINDING))).rowcount
+    return {"deleted": deleted}

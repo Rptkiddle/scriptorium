@@ -83,6 +83,10 @@ class HistoryShowBody(_Body):
     count: int = Field(50, ge=0, description="How many of its items to give; 0 for the keys alone.")
 
 
+class ConfirmBody(_Body):
+    confirm: bool = False
+
+
 class AuthorsBody(_Body):
     text: str = Field(description="The start of an author's name, as typed so far.")
     count: int = Field(8, ge=1, le=50)
@@ -884,6 +888,19 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
             return {**found, "items": [{**by_key[k], "rank": n} for n, k in enumerate(first, 1)
                                        if k in by_key]}
         return serve(request, "history/show", body.model_dump(), run)
+
+    @app.post("/v1/history/clear")
+    def history_clear(body: ConfirmBody, request: Request) -> Any:
+        """Delete the user's history for good. Only the user can ask, on the
+        web page: a request that comes with an agent's login is refused."""
+        def run(conn, member):
+            if request.headers.get("authorization"):
+                raise auth.Refused(403, "a history is cleared by its user on the web page, not"
+                                        " by an agent")
+            if not body.confirm:
+                raise auth.Refused(400, "clearing a history deletes it for good; send confirm")
+            return history.clear(conn, member["id"])
+        return serve(request, "history/clear", body.model_dump(), run)
 
     # -- the admin menu ------------------------------------------------------------
     # For admins only (403 otherwise). A request that changes something

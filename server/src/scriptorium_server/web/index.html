@@ -242,6 +242,7 @@
   .collections .actions .open { font-weight: 600; }
   .collections .actions .sep { width: 1px; height: .9rem; background: var(--line); }
   .collections .actions .delete { margin-left: auto; }
+  button.danger:hover { color: var(--error); border-color: var(--error); }
   .history .day { border-top: 0; padding: 1rem .6rem .2rem; font-weight: 600; font-size: .85rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
   .history .day:hover { background: none; }
   .history .day + li { border-top: 1px solid var(--line); }
@@ -352,6 +353,7 @@
       <div class="listhead"><h2>History</h2></div>
       <div class="toolbar">
         <input type="search" class="find" id="history-find" placeholder="Find in your history" aria-label="Find in your history">
+        <button type="button" class="quiet danger" id="history-clear">Clear history</button>
       </div>
       <p class="muted small" id="history-note"></p>
       <ul class="collections history" id="history-list"></ul>
@@ -983,6 +985,17 @@
 
   $("history-find").addEventListener("input", () => { clearTimeout(pastTimer); pastTimer = setTimeout(showHistory, 250); });
   $("history-more").addEventListener("click", () => showHistory(true));
+  $("history-clear").addEventListener("click", async () => {
+    if (!confirm("This irreversibly deletes your history in Scriptorium: every search and lookup made in your name, "
+                 + "by your agent and on this page. It cannot be undone.\n\nDelete your history?")) return;
+    const note = $("history-note");
+    try {
+      await api("/v1/history/clear", { confirm: true });
+      $("history-find").value = "";
+      past = { entries: [], total: 0 };
+      await showHistory();
+    } catch (error) { failed(note, error); }
+  });
 
   // --- importing a .bib file into a collection -------------------------------------
   // The server looks every entry up by its DOI or arXiv ID, adds to Scriptorium
@@ -1072,8 +1085,7 @@
       const counted = fmt.format(total) + (total === 1 ? " item" : " items");
       note.textContent = !total
         ? (searching ? "Nothing matches this search. Try fewer words or filters." : "The collection is empty.")
-        : meaning ? `The ${fmt.format(total)} closest ${total === 1 ? "item" : "items"}, ranked by how close the title and abstract are to what you described.`
-        : counted;
+        : meaning ? "" : counted;
       $("more").hidden = !(meaning && total === state.count && state.count < MOST);
       $("pager").hidden = meaning || total <= PAGE;
       $("prev").disabled = state.offset === 0;
