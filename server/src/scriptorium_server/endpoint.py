@@ -62,9 +62,12 @@ Values within one filter match any; different filters must all hold. Resolve ven
 and category names with facets first. The query holds the topic only; who, where and when are \
 filters.
 
-An item's extractions are open to every member when its publication carries a licence this \
-server counts as open (item shows the licence). Any other item's extractions are closed: read \
-only by members who uploaded a reproduction (a PDF) of that publication. has_extractions, \
+This server sets each layer open (given to every member) or closed. A closed layer of an item \
+is given to every member when the item's publication carries a licence the server counts as \
+open (item shows the licence), and otherwise only to a member who has demonstrated possession \
+of the publication by uploading a reproduction (a PDF) of it. Title, authors, venue, year and \
+identifiers always go to every member; where metadata is closed, the abstract follows that \
+rule. has_extractions, \
 search_passages and item report the extractions this member may read. When item says \
 extractions "closed", extractions are held that the member may not read yet: uploading the \
 member's own PDF of that publication (pdf_upload) gives them access.

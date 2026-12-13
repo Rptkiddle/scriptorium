@@ -249,7 +249,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         while the server runs."""
         return current() if current else settings
 
-    access.configure(lambda: settings_module.open_licences(live()))
+    access.configure(lambda: settings_module.policy(live()))
 
     def limit(name: str) -> int:
         return int(live()[f"limits.{name}"])
@@ -550,7 +550,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
     def bibtex(body: BibtexBody, request: Request) -> Any:
         def run(conn, member):
             auth.check_limit(len(body.keys), limit("per_request"), "entries")
-            return retrieval.bibtex(conn, body.keys, body.format, body.abstracts)
+            return retrieval.bibtex(conn, body.keys, body.format, body.abstracts, member["id"])
         return serve(request, "bibtex", body.model_dump(), run)
 
     @app.post("/v1/bibtex/import")

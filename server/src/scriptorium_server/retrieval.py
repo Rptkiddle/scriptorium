@@ -133,7 +133,7 @@ def _item(row: dict, fields: tuple[str, ...]) -> dict:
 
 
 _COLUMNS = ("i.key, i.citation_key, i.type, i.title, i.creators, i.year, i.date, v.name AS venue,"
-            f" i.publisher, i.category, i.doi, i.arxiv_id, i.abstract, {access.READABLE} AS has_extractions,"
+            f" i.publisher, i.category, i.doi, i.arxiv_id, {access.ABSTRACT} AS abstract, {access.READABLE} AS has_extractions,"
             " i.provenance_kind, i.added_at, i.other_ids, i.data")
 
 
@@ -409,14 +409,18 @@ def bib_entry(row: dict, fmt: str, abstract: bool) -> str:
 
 
 def bibtex(conn: psycopg.Connection, keys: list[str], fmt: str = "biblatex",
-           abstracts: bool = False) -> dict:
+           abstracts: bool = False, member: int | None = None) -> dict:
     """Entries for the chosen items (item or citation keys), in the order
-    asked: {"format", "entries", "bibtex", "missing"}."""
+    asked: {"format", "entries", "bibtex", "missing"}. An abstract is
+    included only where the member is given it (access.ABSTRACT)."""
     if fmt not in BIB_FORMATS:
         raise BadRequest(f"format must be one of {', '.join(BIB_FORMATS)}")
     keys = list(dict.fromkeys(keys))
-    rows = conn.execute("SELECT * FROM items WHERE key = ANY(%(k)s) OR citation_key = ANY(%(k)s)",
+    access.as_reader(conn, member)
+    rows = conn.execute(f"SELECT i.*, {access.ABSTRACT} AS abstract_given FROM items i"
+                        " WHERE i.key = ANY(%(k)s) OR i.citation_key = ANY(%(k)s)",
                         {"k": keys}).fetchall()
+    rows = [{**r, "abstract": r["abstract_given"]} for r in rows]
     by_key = {r["key"]: r for r in rows} | {r["citation_key"]: r for r in rows if r["citation_key"]}
     found = [by_key[k] for k in keys if k in by_key]
     return {"format": fmt, "entries": len(found),

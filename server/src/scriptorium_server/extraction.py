@@ -317,7 +317,7 @@ def _held_already(conn: psycopg.Connection, job, ctx: Context, path: Path, key: 
     (mismatch())."""
     has = "a PDF" if has_pdf else "its extractions"
     let_go = f"already held: {key} has {has} already; this one was let go"
-    if job.member is None or access.is_open(conn, key) or access.granted(conn, key, job.member):
+    if job.member is None or access.is_open(conn, key) or access.possesses(conn, key, job.member):
         return let_go
     if not conn.execute("SELECT 1 FROM reproductions WHERE item = %(k)s AND source_md5 = %(m)s UNION ALL"
                         " SELECT 1 FROM reproduction_fingerprints WHERE item = %(k)s AND md5 = %(m)s",
@@ -326,7 +326,7 @@ def _held_already(conn: psycopg.Connection, job, ctx: Context, path: Path, key: 
         item = items.get(conn, key)
         if reason := mismatch(tei_xml, item["title"], item["creators"] or [], item["doi"] or ""):
             raise Rejected(reason)
-    access.grant(conn, key, job.member, "repeat upload")
+    access.record_possession(conn, key, job.member, "repeat upload")
     conn.commit()
     return let_go + ", and you can now read its extractions"
 
@@ -366,7 +366,7 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
     if conn.execute("SELECT 1 FROM reproduction_fingerprints WHERE item = %s AND md5 = %s",
                     (key, md5)).fetchone():
         _store_file(conn, ctx, path, key, md5, job.member)
-        access.grant(conn, key, job.member, "upload")
+        access.record_possession(conn, key, job.member, "upload")
         conn.commit()
         return f"stored: {key}, the PDF its extractions were made from"
     tei_xml = tei_xml or _parse(ctx, key, path, md5)
@@ -383,7 +383,7 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
     else:  # remembered by its MD5, so the same file is recognised later
         conn.execute("INSERT INTO reproduction_fingerprints (md5, item) VALUES (%s, %s)"
                      " ON CONFLICT DO NOTHING", (md5, key))
-    access.grant(conn, key, job.member, "upload")
+    access.record_possession(conn, key, job.member, "upload")
     conn.execute("DELETE FROM passages WHERE item = %s", (key,))
     with conn.cursor().copy("COPY passages (item, idx, part, pages, text, embed_text, artefact)"
                             " FROM STDIN") as copy:

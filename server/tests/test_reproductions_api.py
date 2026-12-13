@@ -223,7 +223,7 @@ def test_uploading_a_pdf_of_a_held_paper_earns_access_to_its_extractions(world):
     assert world.grace.post("/v1/search/passages", json=SEARCH).json()["passages"]
     assert world.grace.get(f"/v1/items/{world.key}").json()["extractions"] == "yours"
     assert world.db.execute("SELECT count(*) AS n FROM reproductions").fetchone()["n"] == 1
-    hows = world.db.execute("SELECT how FROM extraction_access ORDER BY granted_at").fetchall()
+    hows = world.db.execute("SELECT how FROM possession ORDER BY granted_at").fetchall()
     assert [r["how"] for r in hows] == ["upload", "repeat upload"]
 
 

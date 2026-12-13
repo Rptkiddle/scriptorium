@@ -166,6 +166,8 @@ docker compose run --rm cli settings set <name> <value>
 
 The setting `collection.admitted_types` names the kinds of publication members may bring into the collection by a lookup, a .bib import or a PDF upload, as Crossref names them. By default these are journal articles, conference papers, preprints, reports, dissertations, peer reviews and standards. Books and book chapters can be added to the list; a publication of a kind that is not on it is never added, and the member's agent is told why. The licence of every item is read from OpenAlex, whatever brought the item in; an item without an open licence there is closed.
 
+Three settings say who is given each layer of an item: `metadata.access` (the abstract; `open` by default), `extractions.access` (the passages; `closed` by default) and `reproductions.access` (held PDFs; `closed` by default). `open` gives the layer to every member. `closed` gives it to every member when the publication's licence is one that `licences.open` names, and otherwise only to a member who has demonstrated possession of the publication by uploading a reproduction of it. Title, authors, venue, year and identifiers always go to every member.
+
 `limits.upload_pages` (500 by default) is the most pages an uploaded PDF may have; a longer PDF is not read, and the member is told why.
 
 Three settings decide what happens to PDFs: `reproductions.download` (whether the server hands held PDFs to members), `reproductions.upload` (whether it accepts donated PDFs) and `reproductions.storage` (which PDFs it keeps once their extractions are made). The first two are `on` by default and take effect at once when set to `off`, for instance where licences do not allow members to receive PDFs. Extractions stay searchable either way.

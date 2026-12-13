@@ -180,7 +180,7 @@ def connect() -> psycopg.Connection:
 
 
 # The licences that count as open are the setting licences.open, read when asked.
-access.configure(lambda: settings.open_licences(settings.load()))
+access.configure(lambda: settings.policy(settings.load()))
 
 
 def _fail(message: str) -> None:

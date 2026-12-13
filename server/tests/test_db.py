@@ -11,7 +11,7 @@ TABLES = {"items", "item_creators", "passages", "venues", "members", "reproducti
           "usage_log", "meta", "reproduction_fingerprints",
           "schema_migrations", "admin_log",
           "collections", "collection_items", "web_logins", "web_sessions",
-          "notice_acceptances", "links", "item_licences", "extraction_access"}
+          "notice_acceptances", "links", "item_licences", "possession"}
 
 
 def vector(*head: float) -> str:

@@ -26,7 +26,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from scriptorium_server.access import OPEN_LICENCES
+from scriptorium_server.access import OPEN_LICENCES, Policy
 from scriptorium_server.sources.crossref import ADMISSIBLE, DEFAULT_ADMITTED
 
 DEFAULT_PATH = Path("/etc/scriptorium/settings.toml")
@@ -70,6 +70,12 @@ def admitted_types(current: "Settings") -> tuple[str, ...]:
 def open_licences(current: "Settings") -> tuple[str, ...]:
     """The licences that count as open (licences.open)."""
     return _types(current["licences.open"])
+
+
+def policy(current: "Settings") -> Policy:
+    """The institution's policy on the three layers (access.py)."""
+    return Policy(open_licences(current), str(current["metadata.access"]),
+                  str(current["extractions.access"]), str(current["reproductions.access"]))
 
 
 def _between(low: int, high: int) -> Callable[[int], bool]:
@@ -162,6 +168,23 @@ SETTINGS: tuple[Setting, ...] = (
             lambda v: all(re.fullmatch(r"[a-z0-9.-]+", t) for t in _types(v)),
             "a comma-separated list of licence names (small letters, digits, hyphens)",
             effect=AT_ONCE),
+    Setting("metadata.access", "open",
+            "Who is given the abstract of an item: open (every member) or closed (every"
+            " member when the publication's licence is open, otherwise only a member who"
+            " uploaded a reproduction of it). Title, authors, venue, year and identifiers"
+            " always go to every member. Takes effect at once.",
+            lambda v: v in ("open", "closed"), "open or closed", effect=AT_ONCE),
+    Setting("extractions.access", "closed",
+            "Who is given an item's extractions (its passages): open (every member) or"
+            " closed (every member when the publication's licence is open, otherwise only"
+            " a member who uploaded a reproduction of it). Takes effect at once.",
+            lambda v: v in ("open", "closed"), "open or closed", effect=AT_ONCE),
+    Setting("reproductions.access", "closed",
+            "Who is given a held reproduction (a PDF) of an item, where the server hands"
+            " them out at all (reproductions.download): open (every member) or closed"
+            " (every member when the publication's licence is open, otherwise only a"
+            " member who uploaded a reproduction of it). Takes effect at once.",
+            lambda v: v in ("open", "closed"), "open or closed", effect=AT_ONCE),
     Setting("collection.admitted_types", ", ".join(DEFAULT_ADMITTED),
             "The kinds of publication members may bring into the collection by a lookup,"
             " a .bib import or a PDF upload, as Crossref names them, separated by commas."

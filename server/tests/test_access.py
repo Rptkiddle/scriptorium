@@ -218,7 +218,7 @@ def test_a_caller_that_names_no_member_reads_open_full_texts_only(db):
         db.execute("INSERT INTO passages (item, idx, part, text) VALUES (%s, 0, 'body', %s)",
                    (key, "Echo chambers form when people only read like-minded news."))
     access.record_licence(db, keys[0], "cc-by")
-    access.grant(db, keys[1], member, "upload")
+    access.record_possession(db, keys[1], member, "upload")
     embed_pending_passages(db, FakeEmbedder())
     db.commit()
 
@@ -258,11 +258,11 @@ def test_the_migration_credits_recorded_uploaders_and_seeded_extractions(db):
     sql = dict(database.migration_files())["0014_fulltext_access.sql"]
     for statement in sql.split(";"):  # the statements as written then, in today's names (0015)
         if "INSERT INTO fulltext_access" in statement:
-            for then, now in (("fulltext_access", "extraction_access"), ("has_fulltext", "has_extractions"),
+            for then, now in (("fulltext_access", "possession"), ("has_fulltext", "has_extractions"),
                               ("FROM files", "FROM reproductions"), ("'pdf_upload'", "'user_activity'")):
                 statement = statement.replace(then, now)
             db.execute(statement)
-    rows = db.execute("SELECT item, member, how FROM extraction_access ORDER BY how").fetchall()
+    rows = db.execute("SELECT item, member, how FROM possession ORDER BY how").fetchall()
     assert [(r["item"], r["member"], r["how"]) for r in rows] == [
         (seeded, ada, "seed"), (uploaded, ada, "upload")]  # Grace's lookup earns nothing
 
@@ -332,13 +332,13 @@ def test_the_open_licences_are_the_institutions_policy(db):
 
     try:
         assert access.is_open(db, key) and readable()
-        access.configure(lambda: ("cc-by",))  # the policy narrows: the licence stays, the item closes
+        access.configure(lambda: access.Policy(open_licences=("cc-by",)))  # the policy narrows: the licence stays, the item closes
         assert not access.is_open(db, key) and not readable()
         assert access.state(db, key, None) == {"licence": "cc-by-nc-nd", "extractions": "closed"}
-        access.configure(lambda: ())
+        access.configure(lambda: access.Policy(open_licences=()))
         assert not readable()
     finally:
-        access.configure(lambda: access.OPEN_LICENCES)
+        access.configure(access.Policy)
 
 
 def test_nothing_is_readable_where_no_reader_was_named(db):
@@ -348,3 +348,54 @@ def test_nothing_is_readable_where_no_reader_was_named(db):
     db.commit()
     assert not db.execute(f"SELECT {access.READABLE} AS r FROM items i WHERE i.key = %s",
                           (key,)).fetchone()["r"]
+
+
+def _three(db):
+    """An open item, a closed one Ada possesses, and a closed one nobody does; each
+    with an abstract and extractions."""
+    ada = db.execute("INSERT INTO members (issuer, subject) VALUES ('i', 'ada') RETURNING id").fetchone()["id"]
+    keys = [items.insert(db, {"itemType": "journalArticle", "title": f"Paper {n}",
+                              "abstractNote": f"Abstract {n}", "DOI": f"10.1234/p{n}"}, "surveillance")
+            for n in range(3)]
+    db.execute("UPDATE items SET has_extractions = true")
+    access.record_licence(db, keys[0], "cc-by")
+    access.record_possession(db, keys[1], ada, "upload")
+    db.commit()
+    return ada, keys
+
+
+def _seen(db, member, keys):
+    return [(retrieval.item(db, key, member)["abstract"], retrieval.item(db, key, member)["extractions"])
+            for key in keys]
+
+
+def test_each_layer_is_open_or_closed_by_its_own_setting(db):
+    ada, keys = _three(db)
+    try:
+        access.configure(lambda: access.Policy(metadata="open", extractions="closed"))
+        assert _seen(db, ada, keys) == [("Abstract 0", "open"), ("Abstract 1", "yours"),
+                                        ("Abstract 2", "closed")]
+        assert _seen(db, None, keys)[1] == ("Abstract 1", "closed")
+        access.configure(lambda: access.Policy(metadata="closed", extractions="closed"))
+        assert [a for a, _ in _seen(db, ada, keys)] == ["Abstract 0", "Abstract 1", None]
+        assert [a for a, _ in _seen(db, None, keys)] == ["Abstract 0", None, None]
+        assert retrieval.item(db, keys[2], ada)["title"] == "Paper 2"  # identity is always given
+        entries = retrieval.bibtex(db, keys, "biblatex", abstracts=True, member=ada)["bibtex"]
+        assert "Abstract 1" in entries and "Abstract 2" not in entries
+        access.configure(lambda: access.Policy(metadata="closed", extractions="open"))
+        assert [e for _, e in _seen(db, None, keys)] == ["open", "open", "open"]
+        assert [a for a, _ in _seen(db, None, keys)] == ["Abstract 0", None, None]
+    finally:
+        access.configure(access.Policy)
+
+
+def test_a_reproduction_goes_by_its_own_setting(db):
+    ada, keys = _three(db)
+    try:
+        access.configure(lambda: access.Policy(extractions="open", reproductions="closed"))
+        assert [access.may_receive_reproduction(db, k, ada) for k in keys] == [True, True, False]
+        assert [access.may_receive_reproduction(db, k, None) for k in keys] == [True, False, False]
+        access.configure(lambda: access.Policy(reproductions="open"))
+        assert all(access.may_receive_reproduction(db, k, None) for k in keys)
+    finally:
+        access.configure(access.Policy)

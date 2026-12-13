@@ -323,7 +323,7 @@ def test_the_member_whose_pdf_is_stored_may_read_its_extractions(db, ctx, pdf_up
     key, _ = collection.admit(db, RECORD, "surveillance")
     ada, grace = logins.member(db, "ada"), logins.member(db, "grace")
     process(db, job({"file": str(pdf_upload()), "item": key}, ada), ctx())
-    assert access.granted(db, key, ada) and not access.granted(db, key, grace)
+    assert access.possesses(db, key, ada) and not access.possesses(db, key, grace)
     assert not access.is_open(db, key)
 
 
@@ -338,7 +338,7 @@ def test_the_stored_file_sent_again_earns_access_without_a_parse(db, ctx, pdf_up
     grobid = FakeTeiGrobid()
     summary = process(db, job({"file": str(again), "item": key}, grace), ctx(grobid=grobid))
     assert "can now read its extractions" in summary and grobid.calls == []
-    assert access.granted(db, key, grace) and not again.exists()
+    assert access.possesses(db, key, grace) and not again.exists()
     assert db.execute("SELECT count(*) AS n FROM reproductions").fetchone()["n"] == 1
 
 
@@ -355,12 +355,12 @@ def test_another_copy_earns_access_only_when_it_is_the_publication(db, ctx, pdf_
     wrong = FakeTeiGrobid(tei_of("A model of opinion dynamics", ["Smith"]))
     with pytest.raises(Rejected):
         process(db, job({"file": str(other("wrong.pdf")), "item": key}, grace), ctx(grobid=wrong))
-    assert not access.granted(db, key, grace)
+    assert not access.possesses(db, key, grace)
     right = FakeTeiGrobid()
     summary = process(db, job({"file": str(other("right.pdf")), "item": key}, grace),
                       ctx(grobid=right))
     assert "can now read its extractions" in summary and len(right.calls) == 1
-    assert access.granted(db, key, grace)
+    assert access.possesses(db, key, grace)
     assert db.execute("SELECT count(*) AS n FROM reproductions").fetchone()["n"] == 1
 
 
@@ -374,7 +374,7 @@ def test_an_upload_for_an_open_full_text_is_let_go_unchecked(db, ctx, pdf_upload
     summary = process(db, job({"file": str(pdf_upload("b.pdf")), "item": key}, grace),
                       ctx(grobid=grobid))
     assert summary.endswith("this one was let go") and grobid.calls == []
-    assert not access.granted(db, key, grace)  # nothing to earn: it is open
+    assert not access.possesses(db, key, grace)  # nothing to earn: it is open
 
 
 def test_the_licence_is_read_when_a_pdf_arrives(db, ctx, pdf_upload):
@@ -405,7 +405,7 @@ def test_with_storage_off_the_full_text_is_made_and_the_pdf_is_not_kept(db, ctx,
     assert not list((context.reproductions.dir).rglob("*.pdf"))
     assert db.execute("SELECT count(*) AS n FROM passages WHERE item = %s", (key,)).fetchone()["n"]
     assert db.execute("SELECT has_extractions FROM items WHERE key = %s", (key,)).fetchone()["has_extractions"]
-    assert access.granted(db, key, ada) and context.tei.path(key).exists()
+    assert access.possesses(db, key, ada) and context.tei.path(key).exists()
 
 
 def test_with_storage_off_the_same_file_sent_again_earns_access_without_a_parse(db, ctx, pdf_upload):
@@ -420,7 +420,7 @@ def test_with_storage_off_the_same_file_sent_again_earns_access_without_a_parse(
     summary = process(db, job({"file": str(again), "item": key}, grace),
                       storing(ctx(grobid=grobid), "off"))
     assert summary.startswith("already held") and "can now read its extractions" in summary
-    assert grobid.calls == [] and access.granted(db, key, grace) and not again.exists()
+    assert grobid.calls == [] and access.possesses(db, key, grace) and not again.exists()
     passages_before = db.execute("SELECT count(*) AS n FROM passages").fetchone()["n"]
     wrong = FakeTeiGrobid(tei_of("A model of opinion dynamics", ["Smith"]))
     other = pdf_upload("other.pdf")
@@ -428,7 +428,7 @@ def test_with_storage_off_the_same_file_sent_again_earns_access_without_a_parse(
     carol = logins.member(db, "carol")
     with pytest.raises(Rejected):
         process(db, job({"file": str(other), "item": key}, carol), storing(ctx(grobid=wrong), "off"))
-    assert not access.granted(db, key, carol)
+    assert not access.possesses(db, key, carol)
     assert db.execute("SELECT count(*) AS n FROM passages").fetchone()["n"] == passages_before
 
 
@@ -464,7 +464,7 @@ def test_discard_deletes_the_held_pdfs_the_setting_does_not_keep(db, ctx, pdf_up
     assert done["deleted"] == 1 and not path.exists()
     assert db.execute("SELECT count(*) AS n FROM reproductions").fetchone()["n"] == 0
     assert db.execute("SELECT count(*) AS n FROM passages WHERE item = %s", (key,)).fetchone()["n"]
-    assert access.granted(db, key, ada)
+    assert access.possesses(db, key, ada)
     assert reproductions.discard(db, context.reproductions, "off", apply=True)["held"] == 0
     again = pdf_upload("again.pdf")  # the discarded file is still recognised by its MD5
     again.write_bytes(data)

@@ -144,6 +144,9 @@ Filters (find tools): author, year, venue, publisher, category, type, has extrac
 
 ## 5. Users and data
 
+- Policy per layer: `metadata.access`, `extractions.access`, `reproductions.access`, each `open` (every member) or `closed` (every member when the publication's licence is open by `licences.open`, otherwise only a member who demonstrated possession). Defaults: open, closed, closed. Under closed metadata only the abstract is withheld; title, authors, venue, year and identifiers go to every member. Search uses title and abstract of every item in all cases.
+- Demonstration of possession: a member uploaded a reproduction of the publication that passed the publication check. One record per member and item (table `possession`), read by all three layers. Nothing else demonstrates it.
+
 - An item has three layers, each under its own rule and its own settings. METADATA: title, authors, venue, abstract, licence, the source's type; every member reads it. EXTRACTIONS: what is extracted from the publication's text (passages and their vectors; later tables or figures); open or closed by the licence (`licences.open`). REPRODUCTIONS: copies of the publication itself (the PDF); kept and handed out only as `reproductions.storage` and `reproductions.download` say.
 
 - An upload sends the PDF only. The uploader is noted per file. The extractions of a publication with an open licence (Creative Commons or public domain, as OpenAlex records it for the primary location) is searchable for all members; any other extractions only for members who uploaded a PDF of that publication.
