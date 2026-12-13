@@ -301,7 +301,7 @@ def lookup(conn: psycopg.Connection, inputs: list[str], member: int | None = Non
     """Exact lookups: {"results"}, one per input, in order. A DOI or arXiv
     ID finds the item that answers to it, as its own identifier or as a
     recorded preprint. One that is not held is asked of the registry and,
-    when the registry knows it, admitted with provenance "activity". A
+    when the registry knows it, admitted with provenance "user_activity". A
     title finds every item with that exact title (after normalisation)."""
     results = []
     for text in inputs:
@@ -335,7 +335,7 @@ def lookup(conn: psycopg.Connection, inputs: list[str], member: int | None = Non
                 else:
                     record, relation = known
                     try:
-                        key, created = collection.admit(conn, record, "activity", member,
+                        key, created = collection.admit(conn, record, "user_activity", member,
                                                         relation=relation)
                     except collection.NotAdmitted as exc:
                         result["note"] = f"not held, and not added: {exc}"

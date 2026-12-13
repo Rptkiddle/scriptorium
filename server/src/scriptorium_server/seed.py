@@ -11,7 +11,7 @@ Two inputs, both made on the member's own machine:
   API. Tags, collections and notes are left out when it is written.
 
 The items are verified already and one per publication, so they are
-created as they are, with provenance "activity": no search for other
+created as they are, with provenance "user_activity": no search for other
 versions. Vectors and passages are copied unchanged, since the embedding
 model and the passage rules are the same. An item whose key is in the
 collection already is skipped, so the import can be run again; an item
@@ -208,7 +208,7 @@ def seed(conn: psycopg.Connection, index_path: Path, member_name: str,
                 continue
             try:
                 items.check_kind(record, admitted)
-                items.insert(conn, record, "activity", member["id"],
+                items.insert(conn, record, "user_activity", member["id"],
                              publisher=next(iter(payload.get("publishers") or []), None),
                              category=next(iter(payload.get("categories") or []), None),
                              venue=next(iter(payload.get("venue_folders") or []), None))

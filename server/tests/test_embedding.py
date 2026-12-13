@@ -70,7 +70,7 @@ def test_pending_items_get_vectors(db, monkeypatch):
 
 
 def test_artefact_passages_get_no_vector(db):
-    key, _ = admit(db, paper(1), "activity")
+    key, _ = admit(db, paper(1), "user_activity")
     db.cursor().executemany(
         "INSERT INTO passages (item, idx, part, text, embed_text, artefact)"
         " VALUES (%s, %s, 'body', %s, %s, %s)",
@@ -99,7 +99,7 @@ def test_embed_pending_fills_items_and_passages_and_leaves_the_model_alone_other
     from scriptorium_server.embedding import FakeEmbedder, embed_pending
 
     db.execute("INSERT INTO items (key, type, title, title_norm, provenance_kind)"
-               " VALUES ('K1', 'journalArticle', 'A title', 'a title', 'activity')")
+               " VALUES ('K1', 'journalArticle', 'A title', 'a title', 'user_activity')")
     db.execute("INSERT INTO passages (item, idx, part, text) VALUES ('K1', 0, 'body', 'words here')")
     db.commit()
     assert embed_pending(db, FakeEmbedder()) == (1, 1)

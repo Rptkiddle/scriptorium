@@ -106,7 +106,7 @@ Filters (find tools): author, year, venue, publisher, category, type, has extrac
 
 - **Collection.** One item per publication, with abstract; extractions for the items whose PDF is held. Read-only for members.
   - Sources: subscribed venues (journals so far; 2020 onwards); members' PDF uploads and .bib imports from any venue; any publication a member's lookup leads to, admitted once its identifier is verified at the registry.
-  - Provenance: every item is `surveillance` (taken from a subscribed venue, at its first run or a weekly one) or `activity` (brought in by a member's lookup, import or upload, with that member); no other value.
+  - Provenance: every item is `surveillance` (taken from a subscribed venue, at its first run or a weekly one) or `user_activity` (brought in by a member's lookup, import or upload, with that member); no other value.
   - Kinds: the setting `collection.admitted_types` names the Crossref types members may bring in by a lookup, an import or an upload (default: journal-article, proceedings-article, posted-content, report, report-component, dissertation, peer-review, standard; books and chapters may be named; containers and non-documents may not). A publication of any other type is never added; the reply says so. No type is relabelled: the source's own type name is kept with the item (`sourceType`).
   - Licence: every item's licence is read from OpenAlex, at surveillance or by the worker within minutes of entry; no reading, or none found, counts as closed.
   - Provenance per item, usable as a filter. Members see its kind only (subscribed venue, upload, member activity).

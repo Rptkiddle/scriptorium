@@ -703,7 +703,7 @@
         "type": "null"
        }
       ],
-      "description": "surveillance (taken from a subscribed venue) or activity (brought in by a member's lookup, import or upload).",
+      "description": "surveillance (taken from a subscribed venue) or user_activity (brought in by a member's lookup, import or upload).",
       "title": "Provenance"
      },
      "publishers": {

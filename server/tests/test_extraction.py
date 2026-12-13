@@ -227,7 +227,7 @@ def test_donation_outside_collection_creates_item(db, ctx, pdf_upload):
     item = db.execute("SELECT key, provenance_kind, provenance_member, has_extractions,"
                       " embedding IS NOT NULL AS has_vector FROM items").fetchone()
     assert (item["provenance_kind"], item["provenance_member"], item["has_extractions"]) == (
-        "activity", member, True)
+        "user_activity", member, True)
     assert item["has_vector"]  # item search can find it
 
 

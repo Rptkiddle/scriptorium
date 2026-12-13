@@ -67,12 +67,12 @@ def test_a_second_run_adds_nothing(db, venue, tmp_path):
 
 def test_held_papers_go_one_by_one(db, venue, tmp_path):
     held = items.insert(db, {"itemType": "journalArticle", "title": "Something else entirely",
-                             "DOI": "10.1234/n1"}, "activity")
+                             "DOI": "10.1234/n1"}, "user_activity")
     preprint = items.insert(db, {
         "itemType": "preprint", "title": "A paper numbered 2 on news", "repository": "SocArXiv",
         "DOI": "10.31235/osf.io/abcde",
         "creators": [{"creatorType": "author", "firstName": "Ada", "lastName": "Lovelace"}]},
-        "activity")
+        "user_activity")
     db.commit()
     result = load.Loader(db).load_venue(venue, save(tmp_path, "S1", [work(1), work(2), work(3)]))
     assert result["held"] == 1 and result["replaced another version"] == 1 and result["new"] == 1
@@ -103,7 +103,7 @@ def test_abstracts_fill_where_openalex_has_none(db, venue, tmp_path):
 def test_a_batch_that_cannot_be_written_is_admitted_one_by_one(db, venue, tmp_path):
     loader = load.Loader(db)
     items.insert(db, {"itemType": "journalArticle", "title": "Added meanwhile",
-                      "DOI": "10.1234/n2"}, "activity")  # after the loader read the collection
+                      "DOI": "10.1234/n2"}, "user_activity")  # after the loader read the collection
     db.commit()
     result = loader.load_venue(venue, save(tmp_path, "S1", [work(1), work(2), work(3)]))
     assert result["new"] == 2 and result["held"] == 1

@@ -50,7 +50,7 @@ class Filters(_Body):
     types: list[str] | None = Field(None, description="journalArticle, conferencePaper, preprint, ...")
     has_extractions: bool | None = None
     added_since: str | None = Field(None, description="YYYY-MM-DD.")
-    provenance: list[str] | None = Field(None, description="surveillance (taken from a subscribed venue) or activity (brought in by a member's lookup, import or upload).")
+    provenance: list[str] | None = Field(None, description="surveillance (taken from a subscribed venue) or user_activity (brought in by a member's lookup, import or upload).")
     item_keys: list[str] | None = Field(None, description="Only these items (a set sent back).")
     collections: list[str] | None = Field(
         None, description="Only items in any of these collections of the member (number or name).")

@@ -205,7 +205,7 @@ def test_filters_combine_with_and(world):
     assert total(years=[2021], types=["journalArticle"]) == 1  # all across filters
     assert total(authors=["Terpstra"], year_from=2023) == 1
     assert total(venues=["journal of tests"]) == 4 and total(categories=["Proceedings"]) == 1
-    assert total(has_extractions=True) == 1 and total(provenance=["activity"]) == 0
+    assert total(has_extractions=True) == 1 and total(provenance=["user_activity"]) == 0
     assert total(item_keys=world.keys[:2], year_to=2021) == 1
     assert total(added_since="2020-01-01") == 5 and total(added_since="2999-01-01") == 0
     assert total(authors_all=["Terpstra", "Kiddle"]) == 0
@@ -290,7 +290,7 @@ def test_search_passages_skips_artefacts_and_names_the_item(world):
 
 def test_lookup_finds_by_identifier_and_title(world):
     admit(world.db, paper("Echo chambers in online news", "van Aalst", "10.31235/osf.io/pre", 2020,
-                          "preprint", repository="SocArXiv"), "activity")
+                          "preprint", repository="SocArXiv"), "user_activity")
     world.db.commit()
     reply = world.client.post("/v1/lookup", json={"inputs": [
         "https://doi.org/10.1000/A", "10.31235/osf.io/pre", "Filter Bubbles, Revisited!", "No such title"]})
@@ -308,7 +308,7 @@ def test_lookup_of_unknown_doi_admits_it_once(world):
     assert first["found"] and first["note"] == "added to the collection from the registry"
     row = world.db.execute("SELECT key, provenance_kind, provenance_member FROM items"
                            " WHERE doi = '10.9000/new'").fetchone()
-    assert first["items"][0]["key"] == row["key"] and row["provenance_kind"] == "activity"
+    assert first["items"][0]["key"] == row["key"] and row["provenance_kind"] == "user_activity"
     assert row["provenance_member"] is not None
     again = world.client.post("/v1/lookup", json={"inputs": ["10.9000/new"]}).json()["results"][0]
     assert again["items"][0]["key"] == row["key"] and "note" not in again
@@ -363,7 +363,7 @@ def test_bibtex_in_both_formats(world):
 
 
 def test_reply_never_contains_a_member_name(world):
-    admit(world.db, paper("A uploaded paper", "Lovelace", "10.1000/z", 2024), "activity",
+    admit(world.db, paper("A uploaded paper", "Lovelace", "10.1000/z", 2024), "user_activity",
           logins.member(world.db, "ada-lovelace"))
     world.db.commit()
     key = world.db.execute("SELECT key FROM items WHERE doi = '10.1000/z'").fetchone()["key"]
@@ -379,7 +379,7 @@ def test_reply_never_contains_a_member_name(world):
     text = " ".join(r.text for r in replies).lower()
     assert "ada-lovelace" not in text and "grace-hopper" not in text
     assert "provenance_member" not in text and '"member"' not in text
-    assert '"provenance":"activity"' in text.replace(" ", "")  # the kind is shown
+    assert '"provenance":"user_activity"' in text.replace(" ", "")  # the kind is shown
 
 
 def test_openapi_file_is_current(world):

@@ -67,7 +67,7 @@ def test_the_surveillance_keeps_each_works_licence(db, venue, tmp_path, monkeypa
 
 def test_a_held_paper_takes_the_licence_of_its_work(db, venue):
     key = items.insert(db, {"itemType": "journalArticle", "title": "Something else",
-                            "DOI": "10.1234/a"}, "activity")
+                            "DOI": "10.1234/a"}, "user_activity")
     assert licence_of(db, key=key) == access.NOT_READ
     assert intake.admit_work(db, licensed(WORK, "cc-by-nc"), venue) == "held"
     assert licence_of(db, key=key) == "cc-by-nc"
@@ -92,7 +92,7 @@ def test_the_bulk_load_keeps_licences(db, venue, tmp_path):
                        "doi": f"https://doi.org/10.1234/n{n}"}, tag)
              for n, tag in enumerate(["cc-by", None, "other-oa"])]
     held = items.insert(db, {"itemType": "journalArticle", "title": "Held already",
-                             "DOI": "10.1234/n0"}, "activity")
+                             "DOI": "10.1234/n0"}, "user_activity")
     load.Loader(db, batch=2).load_venue(venue, save(tmp_path, "S1", works))
     assert licence_of(db, key=held) == "cc-by"  # the one-by-one path
     assert licence_of(db, "10.1234/n1") is None and licence_of(db, "10.1234/n2") == "other-oa"
@@ -108,7 +108,7 @@ def test_licences_are_read_from_the_fetched_files(db, venue, tmp_path):
                                "doi": f"https://doi.org/10.1234/n{n}"}, venue)
     db.execute("DELETE FROM item_licences")  # as held before licences were kept
     published = items.insert(db, {"itemType": "journalArticle", "title": "A published paper",
-                                  "DOI": "10.9999/published"}, "activity")
+                                  "DOI": "10.9999/published"}, "user_activity")
     db.execute("UPDATE items SET openalex_id = 'W9' WHERE key = %s", (published,))  # its preprint's ID
     db.commit()
     files = [licensed({**WORK, "id": "https://openalex.org/W1", "doi": "https://doi.org/10.1234/n1"},
@@ -142,15 +142,15 @@ def test_a_preprint_servers_versioned_doi_names_the_same_preprint(db, tmp_path):
 def test_licences_are_asked_of_openalex_by_id_then_doi(db, monkeypatch):
     by_id = items.insert(db, {"itemType": "journalArticle", "title": "By its OpenAlex ID"}, "surveillance")
     by_doi = items.insert(db, {"itemType": "journalArticle", "title": "By its DOI",
-                               "DOI": "10.1234/doi"}, "activity")
+                               "DOI": "10.1234/doi"}, "user_activity")
     arxiv = items.insert(db, {"itemType": "preprint", "title": "An arXiv preprint",
-                              "archiveID": "arXiv:2401.00001"}, "activity")
+                              "archiveID": "arXiv:2401.00001"}, "user_activity")
     unknown = items.insert(db, {"itemType": "journalArticle", "title": "Unknown to OpenAlex",
-                                "DOI": "10.1234/unknown"}, "activity")
+                                "DOI": "10.1234/unknown"}, "user_activity")
     nameless = items.insert(db, {"itemType": "journalArticle", "title": "An article without identifiers"},
-                            "activity")
+                            "user_activity")
     other = items.insert(db, {"itemType": "journalArticle", "title": "Carries its preprint's ID",
-                              "DOI": "10.1234/own"}, "activity")
+                              "DOI": "10.1234/own"}, "user_activity")
     db.execute("UPDATE items SET openalex_id = 'W1' WHERE key = %s", (by_id,))
     db.execute("UPDATE items SET openalex_id = 'W2' WHERE key = %s", (other,))
     db.commit()
@@ -184,7 +184,7 @@ def test_licences_are_asked_of_openalex_by_id_then_doi(db, monkeypatch):
 
 def test_the_upload_reader_asks_once_and_survives_an_unreachable_source(db, monkeypatch):
     key = items.insert(db, {"itemType": "journalArticle", "title": "A paper", "DOI": "10.1234/x"},
-                       "activity")
+                       "user_activity")
     db.commit()
     calls = []
 
@@ -246,9 +246,9 @@ def test_the_migration_credits_recorded_uploaders_and_seeded_extractions(db):
 
     ada, grace = member("ada"), member("grace")
     uploaded = items.insert(db, {"itemType": "journalArticle", "title": "Uploaded by Ada"},
-                            "activity", grace)   # looked up by Grace, PDF from Ada
+                            "user_activity", grace)   # looked up by Grace, PDF from Ada
     seeded = items.insert(db, {"itemType": "journalArticle", "title": "Seeded, PDF not arrived"},
-                          "activity", ada)
+                          "user_activity", ada)
     surveilled = items.insert(db, {"itemType": "journalArticle", "title": "Surveilled, text seeded"},
                              "surveillance")
     db.execute("UPDATE items SET has_extractions = true")
@@ -259,7 +259,7 @@ def test_the_migration_credits_recorded_uploaders_and_seeded_extractions(db):
     for statement in sql.split(";"):  # the statements as written then, in today's names (0015)
         if "INSERT INTO fulltext_access" in statement:
             for then, now in (("fulltext_access", "extraction_access"), ("has_fulltext", "has_extractions"),
-                              ("FROM files", "FROM reproductions"), ("'pdf_upload'", "'activity'")):
+                              ("FROM files", "FROM reproductions"), ("'pdf_upload'", "'user_activity'")):
                 statement = statement.replace(then, now)
             db.execute(statement)
     rows = db.execute("SELECT item, member, how FROM extraction_access ORDER BY how").fetchall()
@@ -269,11 +269,11 @@ def test_the_migration_credits_recorded_uploaders_and_seeded_extractions(db):
 
 def test_the_worker_reads_the_licence_of_every_item_without_a_reading(db, monkeypatch):
     found = items.insert(db, {"itemType": "journalArticle", "title": "Open at OpenAlex",
-                              "DOI": "10.1234/open"}, "activity")
+                              "DOI": "10.1234/open"}, "user_activity")
     unknown = items.insert(db, {"itemType": "journalArticle", "title": "Unknown to OpenAlex",
-                                "DOI": "10.1234/unknown"}, "activity")
+                                "DOI": "10.1234/unknown"}, "user_activity")
     nameless = items.insert(db, {"itemType": "journalArticle", "title": "No identifier"},
-                            "activity")
+                            "user_activity")
     db.commit()
     monkeypatch.setattr(licences, "_ask", lambda s, k, name, values: [
         {"id": "https://openalex.org/W9", "doi": "https://doi.org/10.1234/open",
@@ -287,7 +287,7 @@ def test_the_worker_reads_the_licence_of_every_item_without_a_reading(db, monkey
 
 def test_an_unreachable_source_leaves_items_unread_for_the_next_look(db, monkeypatch):
     key = items.insert(db, {"itemType": "journalArticle", "title": "Waiting",
-                            "DOI": "10.1234/waiting"}, "activity")
+                            "DOI": "10.1234/waiting"}, "user_activity")
     db.commit()
 
     def down(session, api_key, name, values):
@@ -302,7 +302,7 @@ def test_an_item_that_only_another_version_answers_for_is_read_once(db, monkeypa
     """Its OpenAlex ID is a preprint's and it has no DOI to ask by: it gets
     a reading without a licence, so the worker does not ask for it again."""
     key = items.insert(db, {"itemType": "journalArticle", "title": "Known by its preprint"},
-                       "activity")
+                       "user_activity")
     db.execute("UPDATE items SET openalex_id = 'W5' WHERE key = %s", (key,))
     db.commit()
     asked = []

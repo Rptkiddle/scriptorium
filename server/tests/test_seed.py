@@ -99,8 +99,8 @@ def test_seed_counts_match_source(db, index, records, member, tmp_path):
     rows = db.execute("SELECT key, provenance_kind, has_extractions, category, publisher FROM items"
                       " ORDER BY key").fetchall()
     assert [(r["key"], r["provenance_kind"], r["has_extractions"]) for r in rows] == [
-        ("AAAA2222", "activity", True), ("BBBB3333", "activity", False),
-        ("CCCC4444", "activity", False)]
+        ("AAAA2222", "user_activity", True), ("BBBB3333", "user_activity", False),
+        ("CCCC4444", "user_activity", False)]
     assert {(r["category"], r["publisher"]) for r in rows} == {("Journals", "Test Press")}
     assert db.execute("SELECT name FROM venues").fetchall() == [{"name": "Journal of Tests (JoT)"}]
     assert db.execute("SELECT md5, item FROM reproduction_fingerprints").fetchall() == [

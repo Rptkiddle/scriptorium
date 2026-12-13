@@ -189,7 +189,7 @@ def process(conn: psycopg.Connection, job, ctx: Context) -> str:
     used, else the title it reads when exactly one item has that title.
 
     The item is found, or, for an identifier the collection does not hold,
-    fetched from the registry and admitted (provenance "activity"). An item
+    fetched from the registry and admitted (provenance "user_activity"). An item
     with a PDF already keeps it, and the upload is let go (_held_already).
     The member whose PDF made the extractions may read them, whatever the
     item's licence (access.py). The PDF awaited for an item (reproduction_fingerprints)
@@ -245,7 +245,7 @@ def _resolve(conn: psycopg.Connection, identifier: str, member: int | None,
         raise Rejected(f"the registry does not know {identifier}")
     record, relation = known
     try:
-        key, _ = items.admit(conn, record, "activity", member, relation=relation)
+        key, _ = items.admit(conn, record, "user_activity", member, relation=relation)
     except items.NotAdmitted as exc:
         raise Rejected(str(exc)) from exc
     conn.commit()  # the publication is admitted whatever becomes of the PDF

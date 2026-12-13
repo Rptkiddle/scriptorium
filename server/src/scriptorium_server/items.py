@@ -40,7 +40,7 @@ from scriptorium_server.identity import (
 
 # How an item entered: by surveillance of a subscribed venue, or through a
 # member's activity (a lookup, a .bib import, an upload).
-PROVENANCE = ("surveillance", "activity")
+PROVENANCE = ("surveillance", "user_activity")
 _KEY_ALPHABET = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ"  # Zotero's: no 0, 1, O
 _VENUE_FIELDS = ("publicationTitle", "proceedingsTitle", "repository", "bookTitle")
 _CATEGORIES = {"journalArticle": "Journals", "conferencePaper": "Proceedings",
