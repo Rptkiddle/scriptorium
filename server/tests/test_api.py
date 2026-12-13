@@ -10,7 +10,7 @@ import pytest
 import logins
 from fastapi.testclient import TestClient
 
-from scriptorium_server import db as database, members, settings
+from scriptorium_server import db as database, members, notice, settings
 from scriptorium_server.api import create_app
 from scriptorium_server.embedding import FakeEmbedder, embed_pending_items, embed_pending_passages
 from scriptorium_server.items import admit
@@ -222,6 +222,65 @@ def test_author_matches_any_name_form(world):
     for typed in ("van Aalst", "Aalst", "Anna van Aalst", "aalst, a."):
         reply = world.client.post("/v1/items", json={"filters": {"authors": [typed]}})
         assert titles(reply) == ["Echo chambers in online news"], typed
+
+
+def test_a_users_history_is_their_own_searches_from_the_usage_log(world):
+    post = world.client.post
+    post("/v1/search/items", json={"query": "echo chambers", "filters": {"year_from": 2021}, "count": 2})
+    post("/v1/items", json={"filters": {"text": "terpstra"}, "count": 5})
+    post("/v1/items", json={"filters": {"text": "terpstra"}, "count": 5, "offset": 5})  # a later page
+    post("/v1/items", json={"filters": {"years": [2021]}, "count": 0})                   # a count
+    post("/v1/items", json={"count": 5})                                                  # no filters
+    post("/v1/lookup", json={"inputs": ["10.1000/a"]})
+    post("/v1/search/passages", json={"query": "like-minded news"})
+    post("/v1/facets", json={"field": "year"})
+    other = {"Authorization": f"Bearer {world.other}"}
+    post("/v1/notice/accept", json={"notice": notice.text_id()}, headers=other)
+    post("/v1/search/items", json={"query": "protein folding"}, headers=other)
+
+    listed = post("/v1/history", json={}).json()
+    assert [(e["kind"], e["asked"]) for e in listed["entries"]] == [
+        ("search in full text", "like-minded news"), ("lookup", "10.1000/a"),
+        ("list", "terpstra"), ("search by meaning", "echo chambers")]
+    assert listed["total"] == 4
+    newest, oldest = listed["entries"][0], listed["entries"][-1]
+    assert oldest["filters"] == {"year_from": 2021} and oldest["results"] == 2
+    assert oldest["route"] == "mcp" and oldest["agent"] == "test-agent"
+    assert [e["asked"] for e in post("/v1/history", json={"contains": "ECHO"}).json()["entries"]] == [
+        "echo chambers"]
+
+    shown = post("/v1/history/show", json={"entry": oldest["entry"]}).json()
+    assert len(shown["keys"]) == 2 and [i["key"] for i in shown["items"]] == shown["keys"]
+    assert [i["rank"] for i in shown["items"]] == [1, 2] and "abstract" in shown["items"][0]
+    assert post("/v1/history/show", json={"entry": newest["entry"], "count": 0}).json()["keys"] == [
+        world.keys[0]]
+    theirs = post("/v1/history", json={}, headers=other).json()["entries"]
+    assert [e["asked"] for e in theirs] == ["protein folding"]
+    assert post("/v1/history/show", json={"entry": theirs[0]["entry"]}).status_code == 404  # not one's own
+
+
+def test_author_names_are_suggested_from_what_is_typed(world):
+    def by(first, last, doi):
+        record = paper(f"Paper {doi}", last, doi, 2024)
+        record["creators"] = [{"creatorType": "author", "firstName": first, "lastName": last}]
+        return record
+
+    for record in (by("Wouter", "van Dijk", "10.1000/s1"), by("Wouter", "van Dijk", "10.1000/s2"),
+                   by("José", "van Dijk", "10.1000/s3"), by("Tom", "Dijkstra", "10.1000/s4")):
+        admit(world.db, record, "surveillance")
+    world.db.commit()
+
+    def suggested(text):
+        reply = world.client.post("/v1/authors", json={"text": text})
+        assert reply.status_code == 200, reply.json()
+        return [(a["name"], a["items"]) for a in reply.json()["authors"]]
+
+    assert suggested("dij") == [("Wouter van Dijk", 2), ("José van Dijk", 1), ("Tom Dijkstra", 1)]
+    assert suggested("van Dijk") == suggested("dij")  # the surname may still be being typed
+    assert suggested("Tom Dijk") == [("Tom Dijkstra", 1)]
+    assert suggested("W. van Dij") == [("Wouter van Dijk", 2)]
+    assert suggested("jose van dijk") == [("José van Dijk", 1)]
+    assert suggested("d") == [] and suggested("zzz") == []
 
 
 def test_a_given_name_in_the_author_filter_must_agree(world):

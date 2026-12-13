@@ -23,7 +23,8 @@ import psycopg
 from scriptorium_server import access
 from scriptorium_server import items as collection
 from scriptorium_server.embedding import Embedder, vector_literal
-from scriptorium_server.identity import PARTICLES, author_names, classify, query_name
+from scriptorium_server.identity import (PARTICLES, author_names, classify, given_agrees,
+                                           query_name)
 from scriptorium_server.sources.crossref import RegistryUnavailable
 
 FILTERS = ("authors", "authors_all", "years", "year_from", "year_to", "venues", "publishers",
@@ -234,6 +235,36 @@ def facets(conn: psycopg.Connection, field: str, filters: dict | None = None,
                         [*values, pattern, count + 1]).fetchall()
     return {"field": field, "values": [{"value": r["value"], "items": r["n"]} for r in rows[:count]],
             "more": len(rows) > count}
+
+
+AUTHOR_ROWS = 20000  # author entries read for one suggestion; a common surname has more
+
+
+def author_suggestions(conn: psycopg.Connection, text: str, count: int = 8) -> dict:
+    """Author names that complete what was typed, most items first:
+    {"authors": [{"name", "items"}]}. The surname typed so far is matched
+    from its start; a given name or initial typed with it must agree
+    (identity.query_name). For a surname with more than AUTHOR_ROWS
+    entries the counts are of the entries read."""
+    key, given = query_name(text)
+    if len(key) < 2:
+        return {"authors": []}
+    pattern = re.sub(r"([\\%_])", r"\\\1", key) + "%"
+    rows = conn.execute(
+        "SELECT first, last, count(*) AS n FROM ("
+        " SELECT coalesce(o.creators -> c.position ->> 'firstName', '') AS first,"
+        "        coalesce(o.creators -> c.position ->> 'lastName',"
+        "                 o.creators -> c.position ->> 'name', '') AS last"
+        " FROM item_creators c JOIN items o ON o.key = c.item"
+        " WHERE c.name_key LIKE %s LIMIT %s) x GROUP BY first, last ORDER BY n DESC",
+        (pattern, AUTHOR_ROWS)).fetchall()
+    found: dict[str, int] = {}
+    for row in rows:
+        name = " ".join(f"{row['first']} {row['last']}".split())
+        if name and given_agrees(given, row["first"]):
+            found[name] = found.get(name, 0) + row["n"]
+    best = sorted(found.items(), key=lambda pair: (-pair[1], pair[0]))[:count]
+    return {"authors": [{"name": name, "items": n} for name, n in best]}
 
 
 # --- the two searches ----------------------------------------------------------

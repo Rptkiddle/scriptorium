@@ -143,6 +143,8 @@ Filters (find tools): author, year, venue, publisher, category, type, has extrac
 - **Agent app.** Any app that supports remote MCP servers with an OAuth login. It needs the server's address and the client ID the login provider knows agent apps by. Nothing else is assumed about it.
 - **Where the login is kept.** By the agent app. An app that runs on the member's machine keeps it there; a provider's chat app keeps it on the provider's servers and reaches Scriptorium from there.
 - **Files.** An agent that can read the member's files sends PDFs and .bib files itself. An agent that cannot says so; the member then uses an app that can.
+- **Web page** (`web.py`, `web/index.html`, at `/`). For a member in a browser, signed in through the same login: search by meaning or by words with filters (types, venues, collections, authors with suggested names, years, full text); results chosen together go into a collection or out as BibTeX; the member's collections (find, show, export .bib or .csv, import a .bib file, upload PDFs with progress, rename, delete); the member's history. It calls the same `/v1` requests as the agent tools, plus `/v1/authors` (name suggestions), `/v1/history` and `/v1/history/show`. `scripts/preview_page.py` serves the page with sample contents for work on its design.
+- **History** (`history.py`). A member's own searches and lookups, read from the usage log: nothing more is stored. Listing a collection, counting, and later pages of a listing are not entries.
 - **Results.** A reply holds a limited amount of text. The full, ranked result of a search is kept by recording a history and fetched whole through an export link.
 
 ## 5. Users and data
@@ -170,5 +172,4 @@ Wish list: cross-encoder reranking of the top retrieval results (Qwen3-Reranker-
 - Who may become a member where the login provider covers more people than the institution wants to admit (a required role or group).
 - Whether members may read extractions without an open licence that other members uploaded; closed until the institution's licences are clear.
 - Agent apps that can only register themselves with a login provider automatically.
-- The web page's sign-in, and upload, export and the notice on the page.
 - Workflows: redesigned for agents that connect directly; includes screening at scale and personal alerts.

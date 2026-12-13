@@ -21,8 +21,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from scriptorium_server import (__version__, adminmenu, auth, endpoint, exchange, reproductions, links,
-                                members, notice, oidc, retrieval, web)
+from scriptorium_server import (__version__, adminmenu, auth, endpoint, exchange, history,
+                                reproductions, links, members, notice, oidc, retrieval, web)
 from scriptorium_server import login as member_login
 from scriptorium_server import collections as member_collections
 from scriptorium_server.reproduction_store import ReproductionStore
@@ -70,6 +70,22 @@ class SearchPassagesBody(_Body):
     filters: Filters | None = None
     count: int = Field(10, ge=1)
     phrase: str | None = Field(None, description="An exact phrase the passage must hold.")
+
+
+class HistoryBody(_Body):
+    contains: str = Field("", description="Words the entry's query or filters must hold.")
+    count: int = Field(50, ge=1)
+    offset: int = Field(0, ge=0)
+
+
+class HistoryShowBody(_Body):
+    entry: int = Field(description="The entry's number, from the history.")
+    count: int = Field(50, ge=0, description="How many of its items to give; 0 for the keys alone.")
+
+
+class AuthorsBody(_Body):
+    text: str = Field(description="The start of an author's name, as typed so far.")
+    count: int = Field(8, ge=1, le=50)
 
 
 class FacetsBody(_Body):
@@ -262,6 +278,12 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
     def start_page() -> str:
         """What Scriptorium is; the dashboard once a member signs in."""
         return web.page()
+
+    @app.get("/initial.svg", include_in_schema=False)
+    def initial() -> Response:
+        """The initial in the page's title."""
+        return Response(web.INITIAL.read_bytes(), media_type="image/svg+xml",
+                        headers={"Cache-Control": "public, max-age=86400"})
 
     # -- the web page's sign-in (oidc.py, web.py) ----------------------------------
 
@@ -520,6 +542,12 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
             return {**found, "collections": member_collections.for_item(
                 conn, member["id"], found["key"])}
         return serve(request, "item", {"key": key}, run)
+
+    @app.post("/v1/authors")
+    def authors(body: AuthorsBody, request: Request) -> Any:
+        """Author names that complete what was typed, for a form that suggests them."""
+        return serve(request, "authors", body.model_dump(),
+                     lambda conn, member: retrieval.author_suggestions(conn, body.text, body.count))
 
     @app.post("/v1/facets")
     def facets(body: FacetsBody, request: Request) -> Any:
@@ -827,6 +855,35 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         return own(request, "edit", body.model_dump(exclude_none=True),
                    lambda conn, member: member_collections.edit(
                        conn, member, body.collection, body.name, body.keep, body.delete))
+
+    # -- the user's history (history.py) -------------------------------------------
+
+    @app.post("/v1/history")
+    def history_list(body: HistoryBody, request: Request) -> Any:
+        """The user's own searches and lookups, newest first, from the usage log."""
+        def run(conn, member):
+            auth.check_limit(body.count, limit("per_request"), "entries")
+            return history.listing(conn, member["id"], body.contains, body.count, body.offset)
+        return serve(request, "history", body.model_dump(), run)
+
+    @app.post("/v1/history/show")
+    def history_show(body: HistoryShowBody, request: Request) -> Any:
+        """One entry of the user's history: the keys of the items it returned,
+        in their order, and the first of those items as they are now."""
+        def run(conn, member):
+            auth.check_limit(body.count, limit("per_request"))
+            try:
+                found = history.entry(conn, member["id"], body.entry)
+            except history.NotFound as exc:
+                raise auth.Refused(404, str(exc)) from exc
+            first = found["keys"][:body.count]
+            got = retrieval.list_items(conn, {"item_keys": first}, len(first), 0, "added",
+                                       [*retrieval.DEFAULT_FIELDS, "abstract"],
+                                       member=member["id"])["items"] if first else []
+            by_key = {item["key"]: item for item in got}
+            return {**found, "items": [{**by_key[k], "rank": n} for n, k in enumerate(first, 1)
+                                       if k in by_key]}
+        return serve(request, "history/show", body.model_dump(), run)
 
     # -- the admin menu ------------------------------------------------------------
     # For admins only (403 otherwise). A request that changes something

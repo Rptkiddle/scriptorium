@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
+<link rel="icon" type="image/svg+xml" href="/initial.svg">
 <style>
   :root {
     /* the colours of the banner: parchment, ink, ultramarine, gold, vermilion */
@@ -27,10 +28,9 @@
   h1 { font: 600 2rem/1.2 Georgia, "Times New Roman", serif; margin: 0; }
   h1 a { color: inherit; text-decoration: none; }
   h1 a:hover { text-decoration: none; }
-  h1 .initial {
-    display: inline-block; background: var(--ultramarine); color: var(--highlight);
-    padding: 0 .3em; margin-right: .08em; border-radius: 4px;
-  }
+  h1 a { display: inline-flex; align-items: flex-end; gap: .12em; }
+  h1 .initial { height: 1.7em; width: 1.7em; display: block; }
+  h1 .rest { padding-bottom: .12em; }
   h2 { font-size: 1.1rem; margin: 1.75rem 0 .5rem; }
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
@@ -82,27 +82,50 @@
   .bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; }
   .figures.compact .figure { padding: .6rem 1rem; }
   .figures.compact .value { font-size: 1.5rem; }
-  .figure.added { text-align: right; }
-  .finder { margin: 1.5rem 0 1rem; }
+  /* the collection in one line, opened by the lozenge of the banner's divider */
+  .summary { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; margin: 0 0 .25rem; }
+  .summary .mark { width: 1.15rem; height: 1.15rem; flex: none; }
+  .summary #summary { display: contents; }
+  .summary .linkbutton { color: var(--text); }
+  .summary .linkbutton .n { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .summary .linkbutton:hover { text-decoration: none; }
+  .summary .linkbutton:hover .n { text-decoration: underline; }
+  .summary .dot { width: .34rem; height: .34rem; border-radius: 50%; background: var(--highlight); flex: none; }
+  .finder { margin: .75rem 0 1rem; }
   .searchrow { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .75rem; }
   .searchrow input { flex: 1 1 18rem; }
   select {
     font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line);
     border-radius: 6px; padding: .45rem .5rem;
   }
-  .filters { display: grid; gap: .5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; }
-  .filter { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; }
-  .filter-label { color: var(--muted); font-size: .92rem; width: 6.5rem; flex: none; }
-  .filter input, .filter select { padding: .3rem .5rem; font-size: .95rem; flex: 0 1 16rem; }
-  .filter input.year { flex: 0 0 5.5rem; }
-  .chips { display: contents; }
+  /* one row of filters; what is chosen shows as chips on a line below */
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; }
+  .filters input[type="text"] { padding: .3rem .5rem; font-size: .95rem; flex: 0 1 11rem; }
+  .suggest { position: relative; flex: 0 1 11rem; display: flex; }
+  .suggest input { flex: 1 1 auto; width: 100%; }
+  .suggestions {
+    position: absolute; z-index: 5; top: calc(100% + .25rem); left: 0; width: min(20rem, calc(100vw - 32px));
+    list-style: none; margin: 0; padding: .3rem; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .15);
+  }
+  .suggestions button {
+    display: flex; justify-content: space-between; gap: .75rem; width: 100%; text-align: left;
+    background: none; color: var(--text); padding: .3rem .4rem; border-radius: 4px; font-size: .95rem;
+  }
+  .suggestions button:hover, .suggestions button.active { background: var(--bg); }
+  .suggestions .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .filters .years { display: inline-flex; align-items: center; gap: .3rem; }
+  .filters input.year { flex: 0 0 4rem; width: 4rem; text-align: center; }
+  .filters #clear { margin-left: auto; }
+  .chips { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: .35rem; }
+  .chips[hidden] { display: none; }
   .chip {
     display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .3rem .15rem .6rem;
     border-radius: 999px; background: var(--bg); border: 1px solid var(--line); font-size: .92rem;
   }
   .chip button { background: none; color: var(--muted); padding: 0 .3rem; line-height: 1; }
   .chip button:hover { color: var(--error); }
-  .check { display: inline-flex; align-items: center; gap: .35rem; font-size: .95rem; margin-left: .5rem; }
+  .check { display: inline-flex; align-items: center; gap: .35rem; font-size: .95rem; }
   .check input { flex: none; }
   .picker { position: relative; flex: none; }
   .picker-toggle {
@@ -133,19 +156,43 @@
   .picker-list .divider { border-top: 1px solid var(--line); margin: .3rem 0; }
   .picker-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-top: .4rem; padding-top: .4rem; border-top: 1px solid var(--line); }
   .picker-foot button:not(.linkbutton) { padding: .3rem .8rem; font-size: .95rem; }
-  @media (max-width: 40rem) { .filter-label { width: 100%; } .check { margin-left: 0; } }
   .pane { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; min-width: 0; }
   .listhead h2 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 1.3rem; }
   .listhead { margin-bottom: .5rem; }
   .listhead select { padding: .3rem .4rem; }
   .items { list-style: none; margin: 0; padding: 0; }
-  .items > li { border-top: 1px solid var(--line); padding: .7rem 0; }
+  .items > li { border-top: 1px solid var(--line); padding: .9rem 0; display: grid; grid-template-columns: auto 1fr; gap: 0 .6rem; }
+  .items .pick { flex: none; margin: .35rem 0 0; width: 1rem; height: 1rem; accent-color: var(--accent); }
+  .items .body { min-width: 0; }
+  .listtools { display: inline-flex; align-items: baseline; gap: 1rem; }
+  .selection {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin: .25rem 0 .5rem;
+    padding: .45rem .7rem; background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--highlight); border-radius: 0 6px 6px 0;
+  }
+  .selection[hidden] { display: none; }
   .items .title {
     display: block; width: 100%; text-align: left; background: none; padding: 0;
     color: var(--text); font-weight: 600; line-height: 1.4;
   }
   .items .title:hover { color: var(--accent); }
-  .items .meta { color: var(--muted); font-size: .92rem; }
+  .items .meta { color: var(--muted); font-size: .92rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; margin-top: .15rem; }
+  .items .meta .surname { color: var(--text); font-weight: 600; }
+  .items .meta .score { margin-left: auto; font-size: .85rem; font-variant-numeric: tabular-nums; }
+  /* the start of the abstract, set off by a rule like a quotation */
+  .items .snippet {
+    margin: .45rem 0 0; padding-left: .7rem; border-left: 2px solid var(--line);
+    font-size: .9rem; color: var(--muted);
+    display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .items .open .snippet { display: none; }
+  /* what kind of publication a result is, and whether its full text can be read */
+  .tag { font-size: .74rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .tag:empty { display: none; }
+  .tag.type-journalArticle { color: var(--accent); }
+  .tag.type-conferencePaper { color: #3f8f7a; }
+  .tag.type-preprint { color: var(--error); }
+  .tag.fulltext { color: var(--muted); font-weight: 400; text-transform: none; letter-spacing: 0; font-size: .85rem; }
+  .tag.fulltext::before { content: ""; display: inline-block; width: .45rem; height: .45rem; margin-right: .3rem; background: var(--highlight); transform: rotate(45deg) translateY(-.08rem); }
   .detail { margin-top: .6rem; padding: .75rem 1rem; border-left: 3px solid var(--line); background: var(--bg); border-radius: 0 6px 6px 0; }
   .detail p { margin: 0 0 .6rem; }
   .detail .actions { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; }
@@ -155,23 +202,85 @@
   .more { margin-top: 1rem; }
   .notice { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; max-width: 46rem; }
   .notice pre { white-space: pre-wrap; font: inherit; margin: 0 0 1rem; }
+  /* one row of controls above a list: find on the left, import on the right */
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; margin: .7rem 0 .6rem; }
+  .toolbar input, .toolbar button, .filepick { height: 2.1rem; padding: 0 .7rem; font-size: .92rem; border-radius: 6px; }
+  .toolbar .find { flex: 0 1 20rem; }
+  .import { display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; margin: 0; }
+  .import input[type="text"] { flex: 0 1 11rem; min-width: 7rem; }
+  .filepick {
+    display: inline-flex; align-items: center; flex: none; max-width: 13rem; cursor: pointer;
+    background: var(--surface); color: var(--text); border: 1px solid var(--line);
+  }
+  .filepick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .filepick:hover { border-color: var(--muted); }
+  .filepick input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }
+  .filepick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .help {
+    position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 1px solid var(--line);
+    color: var(--muted); font-size: .82rem; font-weight: 600; cursor: help;
+  }
+  .help:hover, .help:focus { color: var(--text); border-color: var(--muted); outline: none; }
+  .help .tip {
+    display: none; position: absolute; z-index: 6; top: calc(100% + .5rem); right: 0; width: min(22rem, calc(100vw - 48px));
+    padding: .6rem .8rem; background: var(--surface); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .15); font-size: .88rem; font-weight: 400; line-height: 1.5; text-align: left; cursor: default;
+  }
+  .help:hover .tip, .help:focus .tip { display: block; }
+  .import-report { margin: 0 0 .75rem; padding: .5rem .8rem; background: var(--bg); border-left: 3px solid var(--highlight); border-radius: 0 6px 6px 0; }
+  .import-report[hidden] { display: none; }
+  .import-report ul { margin: .3rem 0 0; padding-left: 1.1rem; color: var(--muted); max-height: 12rem; overflow-y: auto; }
   .collections { list-style: none; margin: 0; padding: 0; }
-  .collections > li { border-top: 1px solid var(--line); padding: .7rem 0; }
-  .collections .name { font-weight: 600; }
-  .collections .actions { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin-top: .2rem; }
+  .collections > li { border-top: 1px solid var(--line); padding: .8rem .6rem; margin: 0 -.6rem; border-radius: 6px; }
+  .collections > li:hover { background: var(--bg); }
+  .collections .name { font: 600 1.08rem/1.35 Georgia, "Times New Roman", serif; }
+  .collections .facts strong { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .collections .facts .tag.fulltext { font-size: inherit; }
+  .collections .asked { padding-left: .7rem; border-left: 2px solid var(--line); color: var(--muted); margin: .3rem 0; }
+  .collections .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem; margin-top: .35rem; }
+  .collections .actions .open { font-weight: 600; }
+  .collections .actions .sep { width: 1px; height: .9rem; background: var(--line); }
+  .collections .actions .delete { margin-left: auto; }
+  .history .day { border-top: 0; padding: 1rem .6rem .2rem; font-weight: 600; font-size: .85rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .history .day:hover { background: none; }
+  .history .day + li { border-top: 1px solid var(--line); }
+  .history .name { font: 600 1rem/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .history .labels { display: flex; flex-wrap: wrap; gap: .3rem; margin: .3rem 0 0; }
+  .history .labels .chip { padding: .05rem .55rem; font-size: .82rem; }
+  .history .results { margin: .5rem 0 0; padding-left: 2rem; color: var(--muted); display: grid; gap: .25rem; }
+  .history .results[hidden] { display: none; }
+  .history .results strong { color: var(--text); }
+  .history .results .rest { list-style: none; }
+  .collections .upload { cursor: pointer; }
+  .collections .upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .upload-batch { margin-top: .45rem; padding: .35rem .7rem; background: var(--bg); border-left: 3px solid var(--highlight); border-radius: 0 6px 6px 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem 1rem; }
+  .collections > li:hover .upload-batch { background: var(--surface); }
+  .upload-batch.busy span::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .5rem; border-radius: 50%; background: var(--highlight); animation: pulse 1.2s ease-in-out infinite; }
+  .upload-batch ul { flex: 1 0 100%; margin: .2rem 0 0; padding-left: 1.1rem; color: var(--muted); }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .collections .delete { color: var(--muted); }
+  .collections .delete:hover { color: var(--error); }
   .addto { display: inline-flex; gap: .4rem; align-items: center; margin: 0; }
   .addto input { flex: 0 1 12rem; padding: .2rem .4rem; font-size: .92rem; }
   code { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .05rem .3rem; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <symbol id="lozenge" viewBox="436 7 28 26">
+    <path d="M 450 9 L 462 20 L 450 31 L 438 20 Z" fill="#d4a62a" stroke="#8a6a12" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M 450 15 L 455.5 20 L 450 25 L 444.5 20 Z" fill="#b8321f"/>
+  </symbol>
+</svg>
 <main>
   <header class="top">
     <div class="brand">
-      <h1><a href="#about" id="home" aria-label="Scriptorium"><span class="initial">S</span>criptorium</a></h1>
+      <h1><a href="#about" id="home" aria-label="Scriptorium"><img class="initial" src="/initial.svg" alt=""><span class="rest">criptorium</span></a></h1>
       <nav class="menu" aria-label="Pages">
         <a href="#about" id="dashboard-link" aria-disabled="true" title="Sign in to search">Search</a>
         <a href="#about" id="collections-link" aria-disabled="true" title="Sign in to see your collections">Collections</a>
+        <a href="#about" id="history-link" aria-disabled="true" title="Sign in to see your history">History</a>
         <a href="#about" id="about-link">About</a>
       </nav>
     </div>
@@ -220,28 +329,50 @@
 
   <section id="collections" hidden>
     <div class="pane">
-      <div class="listhead"><h2>Your collections</h2></div>
+      <div class="listhead"><h2>Collections</h2></div>
+      <div class="toolbar">
+        <input type="search" class="find" id="collections-find" placeholder="Find a collection by name" aria-label="Find a collection by name">
+        <form class="import" id="import">
+          <span class="muted">Import</span>
+          <label class="filepick"><input type="file" id="import-file" accept=".bib,text/plain" required><span id="import-file-name">Choose .bib file</span></label>
+          <span class="muted">as</span>
+          <input type="text" id="import-name" list="names" placeholder="collection name" aria-label="Collection name" required>
+          <button type="submit">Go</button>
+          <span class="help" tabindex="0" role="button" aria-label="What an import does" aria-describedby="import-help">?<span class="tip" id="import-help" role="tooltip">Makes a collection from the file's entries. Scriptorium finds each entry by its DOI or arXiv ID. Items it does not hold yet are checked against Crossref and added if they exist and are a permitted type (e.g., no books). Entries without a DOI or arXiv ID are skipped.</span></span>
+        </form>
+      </div>
+      <div class="import-report small" id="import-report" hidden></div>
       <p class="muted small" id="collections-note"></p>
-      <ul class="collections" id="collection-list"></ul>
+      <ul class="collections" id="collections-list"></ul>
+    </div>
+  </section>
+
+  <section id="history" hidden>
+    <div class="pane">
+      <div class="listhead"><h2>History</h2></div>
+      <div class="toolbar">
+        <input type="search" class="find" id="history-find" placeholder="Find in your history" aria-label="Find in your history">
+      </div>
+      <p class="muted small" id="history-note"></p>
+      <ul class="collections history" id="history-list"></ul>
+      <button type="button" class="quiet more" id="history-more" hidden>Show more</button>
     </div>
   </section>
 
   <section id="dashboard" hidden>
     <div>
-      <div class="figures compact">
-        <div class="figure"><div class="value" id="n-journalArticle">–</div><div class="label">journal articles</div></div>
-        <div class="figure"><div class="value" id="n-conferencePaper">–</div><div class="label">conference papers</div></div>
-        <div class="figure"><div class="value" id="n-preprint">–</div><div class="label">preprints</div></div>
-        <div class="figure added"><div class="value" id="n-added">–</div><div class="label">items added last week</div></div>
-      </div>
+      <p class="summary small">
+        <svg class="mark" viewBox="436 7 28 26" aria-hidden="true"><use href="#lozenge"/></svg>
+        <span id="summary"></span>
+      </p>
 
       <div class="finder">
         <form id="search-form" class="searchrow" role="search">
           <input id="q" type="search" aria-label="Search"
-                 placeholder='Search: polarization "news media" -twitter'>
+                 placeholder="Describe what you are looking for">
           <select id="q-mode" aria-label="How to search">
-            <option value="words">By words</option>
             <option value="meaning">By meaning</option>
+            <option value="words">By words</option>
           </select>
           <select id="q-in" aria-label="Search in">
             <option value="all">All fields</option>
@@ -254,35 +385,29 @@
         </form>
 
         <div class="filters">
-          <div class="filter">
-            <span class="filter-label">Types</span>
-            <div class="picker" id="type-picker"></div>
-            <span class="chips" id="type-chips"></span>
-          </div>
-          <div class="filter">
-            <span class="filter-label">Venues</span>
-            <div class="picker" id="venue-picker"></div>
-            <span class="chips" id="venue-chips"></span>
-          </div>
-          <div class="filter">
-            <span class="filter-label">Collections</span>
-            <div class="picker" id="collection-picker"></div>
-            <span class="chips" id="collection-chips"></span>
-          </div>
-          <div class="filter">
-            <span class="filter-label">Years</span>
-            <input id="year-from" class="year" type="number" inputmode="numeric" placeholder="from" aria-label="From year">
+          <div class="picker" id="type-picker"></div>
+          <div class="picker" id="venue-picker"></div>
+          <div class="picker" id="collection-picker"></div>
+          <span class="suggest">
+            <input id="author" type="text" placeholder="Author: Jane Smith" aria-label="Author" autocomplete="off">
+            <ul class="suggestions" id="author-suggestions" hidden></ul>
+          </span>
+          <span class="years">
+            <input id="year-from" class="year" type="text" inputmode="numeric" maxlength="4" placeholder="from" aria-label="From year">
             <span class="muted">–</span>
-            <input id="year-to" class="year" type="number" inputmode="numeric" placeholder="to" aria-label="To year">
-            <label class="check"><input id="extractions" type="checkbox"> with extractions only</label>
-            <button type="button" class="linkbutton small" id="clear">Clear search and filters</button>
-          </div>
+            <input id="year-to" class="year" type="text" inputmode="numeric" maxlength="4" placeholder="to" aria-label="To year">
+          </span>
+          <label class="check"><input id="extractions" type="checkbox"> with full text</label>
+          <button type="button" class="linkbutton small" id="clear">Clear all</button>
+          <div class="chips" id="chips" hidden></div>
         </div>
       </div>
 
       <div class="pane" id="listing">
         <div class="listhead bar">
-          <h2 id="list-title">Items</h2>
+          <h2 id="list-title">Search results</h2>
+          <span class="listtools">
+          <button type="button" class="linkbutton small" id="select-shown">Select all shown</button>
           <label class="muted small" id="order-label">Sort
             <select id="order">
               <option value="year">year, newest first</option>
@@ -290,6 +415,18 @@
               <option value="title">title</option>
             </select>
           </label>
+          </span>
+        </div>
+        <div class="selection small" id="selection" hidden>
+          <strong id="selection-count"></strong>
+          <form class="addto" id="selection-add">
+            <input type="text" id="selection-name" list="names" placeholder="collection name" aria-label="Collection name">
+            <button type="submit" class="linkbutton">Add to collection</button>
+          </form>
+          <button type="button" class="linkbutton" id="selection-bibtex">Copy BibTeX</button>
+          <button type="button" class="linkbutton" id="selection-remove" hidden>Remove from this collection</button>
+          <button type="button" class="linkbutton" id="selection-clear">Clear selection</button>
+          <span class="muted" id="selection-status" role="status"></span>
         </div>
         <p class="muted small" id="list-note"></p>
         <ul class="items" id="item-list"></ul>
@@ -312,6 +449,7 @@
   const TYPES = { journalArticle: "Journal article", conferencePaper: "Conference paper",
                   preprint: "Preprint", report: "Report", thesis: "Thesis",
                   peerReview: "Peer review", standard: "Standard" };
+  const SHOWN = ["key", "type", "title", "authors", "year", "venue", "has_extractions", "abstract"];  // of a result
   const typeLabel = (type) => TYPES[type] || type || "";
   const $ = (id) => document.getElementById(id);
   const fmt = new Intl.NumberFormat();
@@ -364,21 +502,24 @@
 
   // --- the search: its state lives in the address, so a search can be bookmarked --
 
-  const state = { q: "", mode: "words", in: "all", types: [], venues: [], collections: [],
+  const state = { q: "", mode: "meaning", in: "all", types: [], venues: [], collections: [], authors: [],
                   from: "", to: "", extractions: false, order: "year", offset: 0, count: PAGE };
   let lastSearch = "#";  // the dashboard's address, to come back to from About
+
+  const asYear = (value) => /^(19|20)\d\d$/.test(String(value || "").trim()) ? String(value).trim() : "";
 
   function readAddress() {
     const query = new URLSearchParams(location.hash.startsWith("#?") ? location.hash.slice(2) : "");
     state.q = query.get("q") || "";
-    state.mode = query.get("mode") === "meaning" ? "meaning" : "words";
+    state.mode = query.get("mode") === "words" ? "words" : "meaning";
     state.in = query.get("in") || "all";
     state.types = query.getAll("type");
     state.venues = query.getAll("venue");
     state.collections = query.getAll("collection");
+    state.authors = query.getAll("author");
     state.count = PAGE;
-    state.from = query.get("from") || "";
-    state.to = query.get("to") || "";
+    state.from = asYear(query.get("from"));
+    state.to = asYear(query.get("to"));
     state.extractions = query.get("extractions") === "1";
     state.order = query.get("order") || "year";
     state.offset = Math.max(0, parseInt(query.get("offset") || "0", 10) || 0);
@@ -387,11 +528,12 @@
   function writeAddress() {
     const query = new URLSearchParams();
     if (state.q) query.set("q", state.q);
-    if (state.mode !== "words") query.set("mode", state.mode);
+    if (state.mode !== "meaning") query.set("mode", state.mode);
     if (state.in !== "all") query.set("in", state.in);
     for (const t of state.types) query.append("type", t);
     for (const v of state.venues) query.append("venue", v);
     for (const c of state.collections) query.append("collection", c);
+    for (const a of state.authors) query.append("author", a);
     if (state.from) query.set("from", state.from);
     if (state.to) query.set("to", state.to);
     if (state.extractions) query.set("extractions", "1");
@@ -411,6 +553,7 @@
     if (without !== "types" && state.types.length) f.types = state.types;
     if (without !== "venues" && state.venues.length) f.venues = state.venues;
     if (state.collections.length) f.collections = state.collections;
+    if (state.authors.length) f.authors = state.authors;
     const from = parseInt(state.from, 10), to = parseInt(state.to, 10);
     if (from) f.year_from = from;
     if (to) f.year_to = to;
@@ -432,11 +575,12 @@
     $("order").value = state.order;
     const chip = (label, remove) => el("span", { className: "chip" }, label,
       el("button", { type: "button", "aria-label": "Remove " + label, on: { click: remove } }, "×"));
-    const chips = (id, name, labelOf) => $(id).replaceChildren(...state[name].map((v) =>
-      chip(labelOf(v), () => { state[name] = state[name].filter((x) => x !== v); changed(); })));
-    chips("type-chips", "types", typeLabel);
-    chips("venue-chips", "venues", (v) => v);
-    chips("collection-chips", "collections", collectionName);
+    const chips = (name, labelOf) => state[name].map((v) =>
+      chip(labelOf(v), () => { state[name] = state[name].filter((x) => x !== v); changed(); }));
+    const all = [...chips("types", typeLabel), ...chips("venues", (v) => v),
+                 ...chips("collections", collectionName), ...chips("authors", (a) => "by " + a)];
+    $("chips").replaceChildren(...all);
+    $("chips").hidden = !all.length;
     for (const p of pickers) p.label();
   }
 
@@ -480,14 +624,28 @@
     $("who").textContent = me.name;
     try {   // a member who has not accepted the notice yet is shown it instead (api)
       const body = await api("/v1/contents");
-      for (const type of ["journalArticle", "conferencePaper", "preprint"])
-        $("n-" + type).textContent = fmt.format(body.by_type[type] || 0);
-      $("n-added").textContent = fmt.format(body.added_last_week);
+      showSummary(body);
       loadCollections();
+      look();   // uploads that were under way when the page was last open
     } catch (error) {
       if (!(error instanceof NotSignedIn)) $("list-note").textContent = error.message;
     }
     view();
+  }
+
+  // The collection in one line. Each figure is also a way in: a type's count
+  // lists that type, the week's additions list the newest items first.
+  function showSummary(body) {
+    const figure = (n, label, go) => el("button", { type: "button", className: "linkbutton",
+      on: { click: () => { Object.assign(state, { q: "", types: [], venues: [], collections: [], authors: [],
+                                                  from: "", to: "", extractions: false }, go); changed(); } } },
+      el("span", { className: "n" }, fmt.format(n)), " " + label);
+    const parts = [["journalArticle", "journal articles"], ["conferencePaper", "conference papers"],
+                   ["preprint", "preprints"]].map(([type, label]) =>
+      figure(body.by_type[type] || 0, label, { types: [type] }));
+    parts.push(figure(body.added_last_week, "added last week", { order: "added" }));
+    $("summary").replaceChildren(...parts.flatMap((part, n) =>
+      n ? [el("span", { className: "dot", "aria-hidden": "true" }), part] : [part]));
   }
 
   // --- the notice: a member accepts it once, here or in their agent app ----------
@@ -517,13 +675,14 @@
   function view() {
     const page = !signedIn || location.hash === "#about" ? "about"
                : noticeShown ? "notice"
-               : location.hash === "#collections" ? "collections" : "dashboard";
-    for (const id of ["about", "notice", "collections", "dashboard"]) $(id).hidden = id !== page;
+               : pageOf(location.hash) || "dashboard";
+    for (const id of ["about", "notice", "collections", "history", "dashboard"]) $(id).hidden = id !== page;
     $("signin").hidden = signedIn;
     $("signin-open").hidden = signedIn;
     $("signout").hidden = !signedIn;
     $("who").hidden = !signedIn;
-    const links = { dashboard: [$("dashboard-link"), lastSearch], collections: [$("collections-link"), "#collections"] };
+    const links = { dashboard: [$("dashboard-link"), lastSearch], collections: [$("collections-link"), "#collections"],
+                    history: [$("history-link"), "#history"] };
     for (const [name, [link, href]] of Object.entries(links)) {
       link.href = signedIn ? href : "#about";
       if (signedIn) { link.removeAttribute("aria-disabled"); link.removeAttribute("title"); }
@@ -532,7 +691,8 @@
     }
     if (page === "about") $("about-link").setAttribute("aria-current", "page");
     else $("about-link").removeAttribute("aria-current");
-    if (page === "collections") showCollections();
+    if (page === "collections") showCollections(page);
+    if (page === "history") showHistory();
     if (page === "dashboard" && !loaded) {
       loaded = true;
       readAddress();
@@ -558,35 +718,332 @@
     return collections;
   }
 
-  async function showCollections() {
-    const note = $("collections-note");
-    note.textContent = "Loading…";
-    await loadCollections();
-    note.textContent = collections.length ? ""
-      : "You have no collections yet. Add an item to one from the search, or ask your agent to keep items for you.";
-    $("collection-list").replaceChildren(...collections.map((c) => {
-      const status = el("span", { className: "muted small" });
-      const file = (format, label) => el("button", { type: "button", className: "linkbutton small",
-        on: { click: () => download(c, format, status) } }, label);
+  const plural = (n, one, many) => fmt.format(n) + " " + (n === 1 ? one : many);
+  const pageOf = (hash) => hash.startsWith("#collections") ? "collections" : hash.startsWith("#history") ? "history" : "";
+
+  // The two pages: `collections` lists the named ones, `history` what workflows
+  // recorded. The box above a list narrows it to the names that hold what is typed.
+  async function showCollections(page) {
+    const note = $(page + "-note"), kind = page === "history" ? "history" : "active";
+    if (!collections.length) note.textContent = "Loading…";
+    const all = (await loadCollections()).filter((c) => c.kind === kind);
+    if (pageOf(location.hash) !== page) return;
+    const typed = $(page + "-find").value.trim().toLowerCase();
+    const asked = (c) => (c.request && (c.request.query || c.request.question)) || "";
+    const list = all.filter((c) => (collectionName(c.collection) + " " + asked(c)).toLowerCase().includes(typed));
+    $(page + "-find").hidden = !all.length;
+    note.textContent = list.length ? ""
+      : all.length ? "No name holds that."
+      : kind === "active" ? "You have no collections yet. Choose results in the search and add them to one, or ask your agent to keep items for you."
+      : "Nothing is recorded yet. A workflow of your agent records what it found here.";
+    $(page + "-list").replaceChildren(...list.map((c) => {
+      const status = el("span", { className: "muted small", role: "status" });
+      const act = (label, run, className = "") => el("button", { type: "button", className: "linkbutton small " + className,
+        on: { click: async () => { try { await run(); } catch (error) { failed(status, error); } } } }, label);
+      const change = async (body) => {
+        await api("/v1/collections/edit", { collection: String(c.collection), ...body });
+        showCollections(page);
+      };
+      const readable = el("span", {});   // how many of its items have full text the user can read
+      if (c.item_count) api("/v1/items", { filters: { collections: [String(c.collection)], has_extractions: true }, count: 0 })
+        .then((reply) => readable.replaceChildren(" · ", el("span", { className: "tag fulltext" },
+                 el("strong", {}, fmt.format(reply.total)), " with full text")), () => {});
+      const uploads = el("div", { className: "small uploads", "data-uploads": String(c.collection) });
+      const files = el("input", { type: "file", accept: "application/pdf,.pdf", multiple: true,
+        on: { change: () => { startUpload([...files.files], c); files.value = ""; } } });
       return el("li", {},
         el("div", { className: "name" }, collectionName(c.collection)),
-        el("div", { className: "muted small" }, [
-          c.kind === "history" ? "found by " + (c.workflow || "a workflow") : "kept by you",
-          fmt.format(c.item_count) + (c.item_count === 1 ? " item" : " items"),
-          "made " + c.created.slice(0, 10)].join(" · ")),
+        el("div", { className: "muted small facts" },
+          kind === "history" && (c.workflow || "workflow") + " · ",
+          el("strong", {}, fmt.format(c.item_count)), c.item_count === 1 ? " item" : " items",
+          readable,
+          " · " + (kind === "history" ? "recorded " + c.created.slice(0, 10) : "changed " + (c.updated || c.created).slice(0, 10))),
+        asked(c) && el("div", { className: "small asked" }, asked(c)),
         el("div", { className: "actions" },
-          el("a", { className: "small", href: "#?collection=" + encodeURIComponent(c.collection) + "&order=added" }, "Show items"),
-          file("biblatex", "Download .bib"), file("csv", "Download table (.csv)"), status));
+          el("a", { className: "small open", href: "#?collection=" + encodeURIComponent(c.collection) + "&order=added" }, "Show items"),
+          el("span", { className: "sep", "aria-hidden": "true" }),
+          act("Export .bib", () => download(c, "biblatex", status)),
+          act("Export .csv", () => download(c, "csv", status)),
+          el("span", { className: "sep", "aria-hidden": "true" }),
+          kind === "active" && el("label", { className: "linkbutton small upload", title: "Hand PDFs of this collection's publications to Scriptorium, which reads their full text" },
+                                  files, "Upload PDFs"),
+          kind === "history" ? act("Keep as collection", () => {
+            const name = prompt("Name of the collection:", c.name || "");
+            return name && name.trim() ? change({ keep: true, name: name.trim() }) : null;
+          }) : act("Rename", () => {
+            const name = prompt("New name:", c.name || "");
+            return name && name.trim() && name.trim() !== c.name ? change({ name: name.trim() }) : null;
+          }),
+          status,
+          act("Delete", () => confirm(`Delete "${collectionName(c.collection)}"? The items themselves stay in Scriptorium.`)
+            ? change({ delete: true }) : null, "delete")),
+        uploads);
     }));
+    showUploads();
   }
+
+  // --- handing PDFs to Scriptorium ---------------------------------------------------
+  // Each PDF goes to the server, which works out which publication it is, checks it,
+  // and reads its full text in the background. The user need not wait: a batch of
+  // uploads is kept here (and in the browser's storage, so that it outlasts a
+  // reload), its progress shows on its collection's row whenever that row is on
+  // screen, and when the server has finished, the publications it recognised are
+  // put into the collection.
+
+  const WAIT = 3000, LOOKS = 600;   // ms between looks at the uploads; looks before the page stops looking
+  const STORE = "scriptorium-uploads";
+  let batches = [], looking = false;
+  try { batches = JSON.parse(localStorage.getItem(STORE) || "[]"); } catch { batches = []; }
+  for (const batch of batches) {      // a batch cut short by closing the page
+    if (!batch.sending) continue;
+    const lost = batch.files - Object.keys(batch.sent).length - batch.refused.length;
+    if (lost > 0) batch.refused.push(`${plural(lost, "file was", "files were")} not sent, because the page was closed`);
+    batch.sending = false;
+  }
+  const keep = () => { try { localStorage.setItem(STORE, JSON.stringify(batches)); } catch {} };
+  const settled = (state) => !["waiting", "processing"].includes(state);
+
+  async function startUpload(files, collection) {
+    if (!files.length) return;
+    const batch = { id: Date.now(), collection: String(collection.collection), files: files.length,
+                    sent: {}, refused: [], states: {}, sending: true, done: false };
+    batches.push(batch);
+    showUploads();
+    for (const file of files) {
+      let reply, data = {};
+      try {
+        reply = await fetch("/v1/reproductions", { method: "POST", credentials: "same-origin", body: file,
+          headers: { "X-Scriptorium-Web": "1", "X-Scriptorium-Agent": "web", "Content-Type": "application/pdf" } });
+        data = await reply.json().catch(() => ({}));
+      } catch { batch.refused.push(`${file.name}: the server could not be reached`); continue; }
+      if (reply.ok) batch.sent[data.upload] = file.name;
+      else batch.refused.push(`${file.name}: ${data.error || "refused (" + reply.status + ")"}`);
+      keep();
+      showUploads();
+      look();
+      if ([401, 403, 429].includes(reply.status)) break;   // signed out, uploads are off, or the day's limit
+    }
+    batch.sending = false;
+    keep();
+    look();
+  }
+
+  // Ask the server how the uploads are doing, until every batch is finished.
+  async function look() {
+    if (looking) return;
+    looking = true;
+    try {
+      for (let n = 0; n < LOOKS && signedIn && batches.some((b) => !b.done); n++) {
+        const wanted = batches.filter((b) => !b.done).reduce((sum, b) => sum + Object.keys(b.sent).length, 0);
+        const uploads = wanted ? (await api("/v1/pdf_uploads?count=" + Math.min(1000, wanted + 50))).uploads : [];
+        for (const batch of batches.filter((b) => !b.done)) {
+          for (const u of uploads) if (u.upload in batch.sent) batch.states[u.upload] = { state: u.state, item: u.item, result: u.result };
+          const ids = Object.keys(batch.sent);
+          if (batch.sending || !ids.every((id) => batch.states[id] && settled(batch.states[id].state))) continue;
+          const keys = [...new Set(ids.map((id) => batch.states[id]).filter((u) => !["rejected", "failed"].includes(u.state))
+                                      .map((u) => u.item).filter(Boolean))];
+          if (keys.length) await api("/v1/collections/add", { collection: batch.collection, keys }).catch(() => {});
+          batch.done = true;
+          if (pageOf(location.hash) === "collections") showCollections("collections");
+        }
+        keep();
+        showUploads();
+        if (batches.some((b) => !b.done)) await new Promise((resolve) => setTimeout(resolve, WAIT));
+      }
+    } catch {} finally { looking = false; }
+  }
+
+  // The uploads of each collection, on its row, wherever that row is on screen.
+  function showUploads() {
+    for (const box of document.querySelectorAll("[data-uploads]")) {
+      box.replaceChildren(...batches.filter((b) => b.collection === box.dataset.uploads).map((batch) => {
+        const ids = Object.keys(batch.sent), states = ids.map((id) => batch.states[id] || { state: "waiting" });
+        const finished = states.filter((u) => settled(u.state));
+        const problems = [...batch.refused, ...ids.filter((id) => ["rejected", "failed"].includes((batch.states[id] || {}).state))
+                                                   .map((id) => `${batch.sent[id]}: ${batch.states[id].result || batch.states[id].state}`)];
+        const read = finished.length - (problems.length - batch.refused.length);
+        const line = batch.sending
+          ? `Sending PDFs: ${fmt.format(ids.length + batch.refused.length)} of ${fmt.format(batch.files)} sent, ${fmt.format(finished.length)} processed…`
+          : !batch.done ? `${fmt.format(finished.length)} of ${plural(ids.length, "PDF", "PDFs")} processed…`
+          : `${plural(batch.files, "PDF", "PDFs")} handed in: ${fmt.format(read)} read` + (problems.length ? `, ${fmt.format(problems.length)} not taken.` : ".");
+        return el("div", { className: "upload-batch" + (batch.done ? "" : " busy") },
+          el("span", {}, line),
+          batch.done && el("button", { type: "button", className: "linkbutton", on: { click: () => {
+            batches = batches.filter((b) => b !== batch); keep(); showUploads(); } } }, "Dismiss"),
+          batch.done && problems.length ? el("ul", {}, problems.map((text) => el("li", {}, text))) : "");
+      }));
+    }
+  }
+
+  $("collections-find").addEventListener("input", () => showCollections("collections"));
+
+  // --- the history: the user's own searches and lookups, from the server's log -------
+
+  const AT_ONCE = 50;   // entries per request
+  let past = { entries: [], total: 0 }, pastSeq = 0, pastTimer;
+  const day = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const hour = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+
+  function surname(name) {   // the last word of a displayed name, or all from a particle on
+    const words = String(name || "").split(" ");
+    const from = words.findIndex((word, n) => n > 0 && /^\p{Ll}/u.test(word));
+    return words.slice(from < 0 ? words.length - 1 : from).join(" ");
+  }
+
+  function filterLabels(filters) {   // an entry's filters, in words
+    const many = (v) => [].concat(v || []);
+    return [
+      ...many(filters.types).map(typeLabel), ...many(filters.authors).map((a) => "by " + a),
+      ...many(filters.authors_all).map((a) => "by " + a), ...many(filters.venues), ...many(filters.publishers),
+      ...many(filters.years).map(String),
+      filters.year_from && filters.year_to ? `${filters.year_from}–${filters.year_to}`
+        : filters.year_from ? "from " + filters.year_from : filters.year_to ? "to " + filters.year_to : "",
+      filters.has_extractions && "with full text", filters.added_since && "added since " + filters.added_since,
+      ...many(filters.collections).map((c) => "in " + collectionName(c)),
+      filters.item_keys && plural(many(filters.item_keys).length, "chosen item", "chosen items"),
+      filters.text && `words: ${filters.text}`].filter(Boolean);
+  }
+
+  function again(entry) {   // the address of the search page with the entry's query and filters
+    const f = entry.filters || {}, query = new URLSearchParams();
+    if (entry.asked) query.set("q", entry.asked);
+    if (entry.kind === "list") query.set("mode", "words");
+    for (const t of [].concat(f.types || [])) query.append("type", t);
+    for (const v of [].concat(f.venues || [])) query.append("venue", v);
+    for (const a of [].concat(f.authors || [])) query.append("author", a);
+    const years = [].concat(f.years || []);
+    if (f.year_from || years.length) query.set("from", f.year_from || Math.min(...years));
+    if (f.year_to || years.length) query.set("to", f.year_to || Math.max(...years));
+    if (f.has_extractions) query.set("extractions", "1");
+    return "#?" + query.toString();
+  }
+
+  async function showHistory(more = false) {
+    const seq = ++pastSeq, note = $("history-note"), contains = $("history-find").value.trim();
+    if (!more) note.textContent = past.entries.length ? "" : "Loading…";
+    try {
+      const reply = await api("/v1/history", { contains, count: AT_ONCE, offset: more ? past.entries.length : 0 });
+      if (seq !== pastSeq) return;
+      past = { entries: more ? [...past.entries, ...reply.entries] : reply.entries, total: reply.total };
+    } catch (error) { if (seq === pastSeq) failed(note, error); return; }
+    note.textContent = past.total ? plural(past.total, "entry", "entries")
+      : contains ? "Nothing in your history holds that." : "Your history is empty. Searches by your agent and on this page appear here.";
+    $("history-more").hidden = past.entries.length >= past.total;
+    const rows = [];
+    let last = "";
+    for (const entry of past.entries) {
+      const at = new Date(entry.at), date = day.format(at);
+      if (date !== last) rows.push(el("li", { className: "day" }, date));
+      last = date;
+      rows.push(historyRow(entry, at));
+    }
+    $("history-list").replaceChildren(...rows);
+  }
+
+  function historyRow(entry, at) {
+    const status = el("span", { className: "muted small", role: "status" });
+    const results = el("ol", { className: "small results", hidden: true });
+    const act = (label, run) => el("button", { type: "button", className: "linkbutton small",
+      on: { click: async () => { try { await run(); } catch (error) { failed(status, error); } } } }, label);
+    const toggle = act("Show results", async () => {
+      if (results.hidden && !results.children.length) {
+          const reply = await api("/v1/history/show", { entry: entry.entry, count: PAGE });
+          results.replaceChildren(...reply.items.map((item) => el("li", {},
+            el("strong", {}, surname((item.authors || [])[0]) || "—"), item.year ? " " + item.year : "", " · ", item.title,
+            item.venue && [" · ", el("em", {}, item.venue)])),
+            reply.keys.length > reply.items.length && el("li", { className: "muted rest" },
+              "and " + plural(reply.keys.length - reply.items.length, "more", "more")));
+      }
+      results.hidden = !results.hidden;
+      toggle.textContent = results.hidden ? "Show results" : "Hide results";
+    });
+    const labels = filterLabels(entry.filters || {});
+    const via = entry.route === "web" ? "on this page" : "by " + (entry.agent || "your agent");
+    return el("li", {},
+      el("div", { className: "name" }, entry.asked || "Items by filters"),
+      el("div", { className: "muted small facts" },
+        entry.kind, " · ", hour.format(at), " · ", via, " · ",
+        el("strong", {}, fmt.format(entry.results)), entry.results === 1 ? " result" : " results"),
+      labels.length ? el("div", { className: "labels" }, labels.map((text) => el("span", { className: "chip" }, text))) : "",
+      el("div", { className: "actions" },
+        entry.results ? toggle : "",
+
+        entry.kind !== "lookup" && el("a", { className: "small", href: again(entry) }, "Search again"),
+        entry.results ? act("Keep as collection", async () => {
+          const name = prompt("Name of the collection:", entry.asked.slice(0, 60));
+          if (!name || !name.trim()) return;
+          const keys = (await api("/v1/history/show", { entry: entry.entry, count: 0 })).keys;
+          await api("/v1/collections/add", { collection: name.trim(), keys });
+          await loadCollections();
+          status.textContent = `${plural(keys.length, "item", "items")} kept as ${name.trim()}.`;
+        }) : "",
+        status),
+      results);
+  }
+
+  $("history-find").addEventListener("input", () => { clearTimeout(pastTimer); pastTimer = setTimeout(showHistory, 250); });
+  $("history-more").addEventListener("click", () => showHistory(true));
+
+  // --- importing a .bib file into a collection -------------------------------------
+  // The server looks every entry up by its DOI or arXiv ID, adds to Scriptorium
+  // what it does not hold yet, and files what it found under the collection. The
+  // file goes in parts, so that a long one shows its progress.
+
+  const PART = 20;   // entries per request
+
+  function bibParts(text) {
+    const blocks = text.split(/(?=^[ \t]*@)/m).filter((b) => b.trim().startsWith("@"));
+    const macros = blocks.filter((b) => /^\s*@(string|preamble)/i.test(b)).join("\n");
+    const entries = blocks.filter((b) => !/^\s*@(string|preamble|comment)/i.test(b));
+    const parts = [];
+    for (let n = 0; n < entries.length; n += PART) parts.push(macros + "\n" + entries.slice(n, n + PART).join("\n"));
+    return { parts, entries: entries.length };
+  }
+
+  const fileName = () => { $("import-file-name").textContent = ($("import-file").files[0] || {}).name || "Choose .bib file"; };
+  $("import-file").addEventListener("change", fileName);
+  $("import").addEventListener("reset", () => setTimeout(fileName));
+  $("import").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const report = $("import-report"), file = $("import-file").files[0], collection = $("import-name").value.trim();
+    if (!file || !collection) return;
+    report.hidden = false;
+    const { parts, entries } = bibParts(await file.text());
+    if (!entries) { report.textContent = "No entries found: is this a .bib file?"; return; }
+    const sum = { found: 0, added: 0, not_found: [], without_identifier: [] };
+    let done = 0;
+    try {
+      for (const text of parts) {
+        report.textContent = `Looking up ${fmt.format(entries)} entries: ${fmt.format(done)} done…`;
+        const reply = await api("/v1/bibtex/import", { text, collection });
+        sum.found += reply.found.length;
+        sum.added += reply.added;
+        sum.not_found.push(...reply.not_found);
+        sum.without_identifier.push(...reply.without_identifier);
+        done += reply.entries;
+      }
+    } catch (error) {
+      if (!(error instanceof NotSignedIn)) report.textContent = `Stopped after ${fmt.format(done)} of ${fmt.format(entries)} entries: ${error.message}`;
+      showCollections("collections");
+      return;
+    }
+    const missed = [
+      ...sum.not_found.map((m) => `${m.entry}: ${m.identifier} was not found (${m.why})`),
+      ...sum.without_identifier.map((m) => `${m.entry}: no DOI or arXiv ID${m.title ? " (" + m.title + ")" : ""}`)];
+    report.replaceChildren(
+      el("div", {}, `${plural(sum.found, "entry is", "entries are")} now in ${collection}. `
+        + `${plural(sum.added, "item was", "items were")} new to Scriptorium and added to it.`
+        + (missed.length ? ` ${plural(missed.length, "entry", "entries")} could not be placed:` : "")),
+      missed.length && el("ul", {}, missed.map((line) => el("li", {}, line))));
+    $("import").reset();
+    showCollections("collections");
+  });
 
   async function download(collection, format, status) {
     status.textContent = "Preparing…";
-    try {
-      const reply = await api("/v1/export/link", { collection: String(collection.collection), format });
-      status.textContent = "";
-      location.href = reply.link;
-    } catch (error) { failed(status, error); }
+    const reply = await api("/v1/export/link", { collection: String(collection.collection), format });
+    status.textContent = "";
+    location.href = reply.link;
   }
 
   // --- the results ----------------------------------------------------------------
@@ -604,17 +1061,19 @@
     try {
       const meaning = byMeaning();
       const reply = meaning
-        ? await api("/v1/search/items", { query: state.q, filters: filters(), count: state.count })
-        : await api("/v1/items", { filters: filters(), count: PAGE, offset: state.offset, order: state.order });
+        ? await api("/v1/search/items", { query: state.q, filters: filters(), count: state.count, fields: SHOWN })
+        : await api("/v1/items", { filters: filters(), count: PAGE, offset: state.offset, order: state.order,
+                                   fields: SHOWN });
       if (seq !== itemSeq) return;
       const total = meaning ? reply.items.length : reply.total;
       const searching = Boolean(state.q) || Object.keys(filters()).length > 0;
-      $("list-title").textContent = meaning
-        ? fmt.format(total) + " closest " + (total === 1 ? "item" : "items")
-        : fmt.format(total) + (total === 1 ? " item" : " items");
       $("item-list").replaceChildren(...reply.items.map(itemRow));
-      note.textContent = total ? (meaning ? "Ranked by how close the title and abstract are to what you described." : "")
-        : (searching ? "Nothing matches this search. Try fewer words or filters." : "The collection is empty.");
+      showSelection();
+      const counted = fmt.format(total) + (total === 1 ? " item" : " items");
+      note.textContent = !total
+        ? (searching ? "Nothing matches this search. Try fewer words or filters." : "The collection is empty.")
+        : meaning ? `The ${fmt.format(total)} closest ${total === 1 ? "item" : "items"}, ranked by how close the title and abstract are to what you described.`
+        : counted;
       $("more").hidden = !(meaning && total === state.count && state.count < MOST);
       $("pager").hidden = meaning || total <= PAGE;
       $("prev").disabled = state.offset === 0;
@@ -624,22 +1083,97 @@
     } catch (error) { if (seq === itemSeq) { $("item-list").replaceChildren(); failed(note, error); } }
   }
 
+  // --- choosing several results, to act on them together -----------------------------
+  // What is chosen stays chosen across pages and searches, until it is cleared.
+
+  const selected = new Set();
+
+  function showSelection() {
+    const n = selected.size;
+    $("selection").hidden = !n;
+    $("selection-count").textContent = fmt.format(n) + (n === 1 ? " item chosen" : " items chosen");
+    $("selection-remove").hidden = state.collections.length !== 1;
+    for (const box of document.querySelectorAll("#item-list .pick")) box.checked = selected.has(box.value);
+  }
+
+  function chosenKeys(status) {
+    status.textContent = "";
+    return [...selected];
+  }
+
+  $("select-shown").addEventListener("click", () => {
+    for (const box of document.querySelectorAll("#item-list .pick")) selected.add(box.value);
+    showSelection();
+  });
+  $("selection-clear").addEventListener("click", () => { selected.clear(); $("selection-status").textContent = ""; showSelection(); });
+  $("selection-add").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const status = $("selection-status"), collection = $("selection-name").value.trim();
+    if (!collection) return;
+    const keys = chosenKeys(status);
+    try {
+      await api("/v1/collections/add", { collection, keys });
+      await loadCollections();
+      status.textContent = `Added ${fmt.format(keys.length)} ${keys.length === 1 ? "item" : "items"} to ${collection}.`;
+      $("selection-name").value = "";
+    } catch (error) { failed(status, error); }
+  });
+  $("selection-bibtex").addEventListener("click", async () => {
+    const status = $("selection-status"), keys = chosenKeys(status);
+    try {
+      const reply = await api("/v1/bibtex", { keys });
+      try {
+        await navigator.clipboard.writeText(reply.bibtex);
+        status.textContent = `BibTeX of ${fmt.format(keys.length)} ${keys.length === 1 ? "item" : "items"} copied.`;
+      } catch {      // no clipboard: hand it over as a file
+        const url = URL.createObjectURL(new Blob([reply.bibtex], { type: "text/plain" }));
+        el("a", { href: url, download: "scriptorium.bib" }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }
+    } catch (error) { failed(status, error); }
+  });
+  $("selection-remove").addEventListener("click", async () => {
+    const status = $("selection-status"), keys = chosenKeys(status), collection = state.collections[0];
+    try {
+      await api("/v1/collections/remove", { collection: String(collection), keys });
+      selected.clear();
+      await loadCollections();
+      status.textContent = `Removed ${fmt.format(keys.length)} ${keys.length === 1 ? "item" : "items"} from ${collectionName(collection)}.`;
+      loadItems();
+    } catch (error) { failed(status, error); }
+  });
+
   function itemRow(item) {
-    const li = el("li");
-    const meta = [typeLabel(item.type), authors(item.authors), item.year, item.venue,
-                  item.has_extractions && "extractions",
-                  item.score != null && "similarity " + item.score.toFixed(2)].filter(Boolean).join(" · ");
-    li.append(
+    const body = el("div", { className: "body" });
+    const pick = el("input", { type: "checkbox", className: "pick", value: item.key, checked: selected.has(item.key),
+      "aria-label": "Choose " + item.title,
+      on: { change: () => { if (pick.checked) selected.add(item.key); else selected.delete(item.key); showSelection(); } } });
+    // the first author's surname stands out: a paper is known by it
+    const names = item.authors || [], first = (names[0] || "").split(" ");
+    let from = first.findIndex((word, n) => n > 0 && /^\p{Ll}/u.test(word));   // a particle starts the surname
+    if (from < 0) from = first.length - 1;
+    const rest = names.length > 3 ? ", " + names.slice(1, 3).join(", ") + " et al." : names.slice(1).map((n) => ", " + n).join("");
+    const byline = names.length ? [first.slice(0, from).join(" ") + (from ? " " : ""),
+                                   el("strong", { className: "surname" }, first.slice(from).join(" ")), rest] : [];
+    const after = [names.length && item.year ? " · " : "", item.year || ""];
+    body.append(
       el("button", { type: "button", className: "title", "aria-expanded": "false",
-                     on: { click: (e) => toggleDetail(li, item.key, e.currentTarget) } }, item.title),
-      el("div", { className: "meta" }, meta));
-    return li;
+                     on: { click: (e) => toggleDetail(body, item.key, e.currentTarget) } }, item.title),
+      el("div", { className: "meta" },
+        el("span", { className: "tag type-" + item.type }, typeLabel(item.type)),
+        el("span", {}, byline, after, item.venue && [names.length || item.year ? " · " : "", el("em", {}, item.venue)]),
+        item.has_extractions && el("span", { className: "tag fulltext" }, "full text"),
+        item.score != null && el("span", { className: "score", title: "How close the title and abstract are to what you described (1 = identical)" },
+                                 "similarity " + item.score.toFixed(2))),
+      item.abstract && el("p", { className: "snippet" }, item.abstract));
+    return el("li", {}, pick, body);
   }
 
   async function toggleDetail(li, key, button) {
     const open = li.querySelector(".detail");
-    if (open) { open.remove(); button.setAttribute("aria-expanded", "false"); return; }
+    if (open) { open.remove(); button.setAttribute("aria-expanded", "false"); li.classList.remove("open"); return; }
     button.setAttribute("aria-expanded", "true");
+    li.classList.add("open");
     const box = el("div", { className: "detail small" }, "Loading…");
     li.append(box);
     let item;
@@ -724,7 +1258,7 @@
 
     function label() {
       const n = chosen().length;
-      toggle.replaceChildren(...(n ? [el("span", { className: "badge" }, String(n)), "chosen"] : ["Any"]));
+      toggle.replaceChildren(title, n ? el("span", { className: "badge" }, String(n)) : "");
     }
 
     function row(value, text, count, extra, checked) {
@@ -809,8 +1343,8 @@
       setChosen: (values) => { state.collections = values; changed(); },
       labelOf: collectionName,
       load: async (contains) => {
-        const list = (await loadCollections()).filter((c) =>
-          collectionName(c.collection).toLowerCase().includes(contains.toLowerCase()));
+        const list = (await loadCollections()).filter((c) => c.kind === "active"
+          && collectionName(c.collection).toLowerCase().includes(contains.toLowerCase()));
         return { choices: list.map((c) => ({ value: String(c.collection), label: collectionName(c.collection), count: c.item_count })),
                  note: list.length ? "" : "You have no such collection." };
       },
@@ -831,16 +1365,64 @@
   $("q-in").addEventListener("change", () => { if (state.q) { state.in = $("q-in").value; changed(); } });
   for (const id of ["year-from", "year-to"]) {
     $(id).addEventListener("change", () => {
-      state.from = $("year-from").value.trim();
-      state.to = $("year-to").value.trim();
+      state.from = asYear($("year-from").value);
+      state.to = asYear($("year-to").value);
       changed();
     });
   }
+
+  // The author box suggests names that complete what is typed. A suggestion,
+  // or Enter on what was typed, adds the author to the filters.
+  const author = $("author"), suggestions = $("author-suggestions");
+  let authorSeq = 0, authorTimer, active = -1;
+
+  function addAuthor(name) {
+    name = name.trim();
+    author.value = "";
+    suggestions.hidden = true;
+    if (!name) return;
+    if (!state.authors.includes(name)) state.authors = [...state.authors, name];
+    changed();
+  }
+
+  function mark(index) {
+    const rows = [...suggestions.querySelectorAll("button")];
+    active = rows.length ? (index + rows.length + 1) % (rows.length + 1) : -1;   // the last step is "none"
+    if (active === rows.length) active = -1;
+    rows.forEach((row, n) => row.classList.toggle("active", n === active));
+  }
+
+  async function suggest() {
+    const seq = ++authorSeq, text = author.value.trim();
+    if (text.length < 3) { suggestions.hidden = true; return; }
+    try {
+      const reply = await api("/v1/authors", { text, count: 8 });
+      if (seq !== authorSeq || author.value.trim() !== text) return;
+      suggestions.replaceChildren(...reply.authors.map((a) => el("li", {},
+        el("button", { type: "button", on: { click: () => addAuthor(a.name) } },
+           el("span", {}, a.name), el("span", { className: "n" }, fmt.format(a.items))))));
+      suggestions.hidden = !reply.authors.length;
+      active = -1;
+    } catch { suggestions.hidden = true; }
+  }
+
+  author.addEventListener("input", () => { clearTimeout(authorTimer); authorTimer = setTimeout(suggest, 250); });
+  author.addEventListener("keydown", (e) => {
+    const rows = [...suggestions.querySelectorAll("button")];
+    if (e.key === "ArrowDown" && !suggestions.hidden) { e.preventDefault(); mark(active + 1); }
+    else if (e.key === "ArrowUp" && !suggestions.hidden) { e.preventDefault(); mark(active - 1); }
+    else if (e.key === "Escape") suggestions.hidden = true;
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      addAuthor(active >= 0 && !suggestions.hidden ? rows[active].firstChild.textContent : author.value);
+    }
+  });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".suggest")) suggestions.hidden = true; });
   $("extractions").addEventListener("change", () => { state.extractions = $("extractions").checked; changed(); });
   $("order").addEventListener("change", () => { state.order = $("order").value; changed(); });
   $("clear").addEventListener("click", () => {
-    Object.assign(state, { q: "", in: "all", types: [], venues: [], collections: [], from: "", to: "",
-                           extractions: false, offset: 0, count: PAGE });
+    Object.assign(state, { q: "", in: "all", types: [], venues: [], collections: [], authors: [],
+                           from: "", to: "", extractions: false, offset: 0, count: PAGE });
     run();
   });
   $("prev").addEventListener("click", () => { state.offset = Math.max(0, state.offset - PAGE); run(); });
@@ -848,7 +1430,7 @@
 
   // --- the header and the sign-in form ----------------------------------------------
 
-  for (const id of ["dashboard-link", "collections-link"]) {
+  for (const id of ["dashboard-link", "collections-link", "history-link"]) {
     $(id).addEventListener("click", (e) => {
       if (!signedIn) { e.preventDefault(); $("signin").scrollIntoView({ behavior: "smooth", block: "center" }); }
     });
@@ -861,7 +1443,7 @@
     signedOut();
   });
   addEventListener("hashchange", () => {
-    if (signedIn && !["#about", "#collections"].includes(location.hash) && loaded) { readAddress(); run(); }
+    if (signedIn && location.hash !== "#about" && !pageOf(location.hash) && loaded) { readAddress(); run(); }
     view();
   });
   // a sign-in that failed comes back as #signin-error=<why>

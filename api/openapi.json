@@ -258,6 +258,28 @@
     "title": "AdminVenuesBody",
     "type": "object"
    },
+   "AuthorsBody": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "default": 8,
+      "maximum": 50.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "type": "integer"
+     },
+     "text": {
+      "description": "The start of an author's name, as typed so far.",
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "AuthorsBody",
+    "type": "object"
+   },
    "BibImportBody": {
     "additionalProperties": false,
     "properties": {
@@ -833,6 +855,53 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "HistoryBody": {
+    "additionalProperties": false,
+    "properties": {
+     "contains": {
+      "default": "",
+      "description": "Words the entry's query or filters must hold.",
+      "title": "Contains",
+      "type": "string"
+     },
+     "count": {
+      "default": 50,
+      "minimum": 1.0,
+      "title": "Count",
+      "type": "integer"
+     },
+     "offset": {
+      "default": 0,
+      "minimum": 0.0,
+      "title": "Offset",
+      "type": "integer"
+     }
+    },
+    "title": "HistoryBody",
+    "type": "object"
+   },
+   "HistoryShowBody": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "default": 50,
+      "description": "How many of its items to give; 0 for the keys alone.",
+      "minimum": 0.0,
+      "title": "Count",
+      "type": "integer"
+     },
+     "entry": {
+      "description": "The entry's number, from the history.",
+      "title": "Entry",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "entry"
+    ],
+    "title": "HistoryShowBody",
+    "type": "object"
+   },
    "ListBody": {
     "additionalProperties": false,
     "properties": {
@@ -1284,6 +1353,45 @@
     "summary": "Admin Venues"
    }
   },
+  "/v1/authors": {
+   "post": {
+    "description": "Author names that complete what was typed, for a form that suggests them.",
+    "operationId": "authors_v1_authors_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AuthorsBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Authors V1 Authors Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Authors"
+   }
+  },
   "/v1/bibtex": {
    "post": {
     "operationId": "bibtex_v1_bibtex_post",
@@ -1703,6 +1811,84 @@
      }
     },
     "summary": "Health"
+   }
+  },
+  "/v1/history": {
+   "post": {
+    "description": "The user's own searches and lookups, newest first, from the usage log.",
+    "operationId": "history_list_v1_history_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HistoryBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response History List V1 History Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "History List"
+   }
+  },
+  "/v1/history/show": {
+   "post": {
+    "description": "One entry of the user's history: the keys of the items it returned,\nin their order, and the first of those items as they are now.",
+    "operationId": "history_show_v1_history_show_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HistoryShowBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response History Show V1 History Show Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "History Show"
    }
   },
   "/v1/items": {

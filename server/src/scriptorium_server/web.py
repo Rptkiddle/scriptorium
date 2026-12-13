@@ -27,6 +27,7 @@ import psycopg
 from scriptorium_server import retrieval
 
 PAGE = Path(__file__).parent / "web" / "index.html"
+INITIAL = Path(__file__).parent / "web" / "initial.svg"
 SESSION_COOKIE = "scriptorium_session"
 LOGIN_COOKIE = "scriptorium_login"   # binds a sign-in under way to the browser that started it
 WEB_HEADER = "x-scriptorium-web"

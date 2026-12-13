@@ -220,6 +220,17 @@ def query_name(value: str) -> tuple[str, str]:
     return key, "" if given == key else given
 
 
+def given_agrees(given: str, stored: str) -> bool:
+    """Whether a typed given name or initial (from query_name) agrees with a
+    stored given name: the first letters are equal, and two full first names
+    are equal. Nothing typed, or nothing stored, agrees."""
+    words = [re.split(r"[.\-]", w)[0] for w in _words(stored)]
+    if not given or not words:
+        return True
+    return any(w[:1] == given[:1] and (len(w) == 1 or len(given) == 1 or w == given)
+               for w in words if w)
+
+
 # Creator roles shown with a mark in author lists; authors, presenters and
 # other primary creators are shown unmarked.
 _ROLE_MARKS = {"editor": "ed.", "seriesEditor": "series ed.", "translator": "trans.",
