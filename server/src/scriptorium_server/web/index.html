@@ -75,6 +75,7 @@
   .bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; }
   .figures.compact .figure { padding: .6rem 1rem; }
   .figures.compact .value { font-size: 1.5rem; }
+  .figure.added { text-align: right; }
   .finder { margin: 1.5rem 0 1rem; }
   .searchrow { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .75rem; }
   .searchrow input { flex: 1 1 18rem; }
@@ -221,8 +222,10 @@
   <section id="dashboard" hidden>
     <div>
       <div class="figures compact">
-        <div class="figure"><div class="value" id="items">–</div><div class="label">items</div></div>
-        <div class="figure"><div class="value" id="venues">–</div><div class="label">venues</div></div>
+        <div class="figure"><div class="value" id="n-journalArticle">–</div><div class="label">journal articles</div></div>
+        <div class="figure"><div class="value" id="n-conferencePaper">–</div><div class="label">conference papers</div></div>
+        <div class="figure"><div class="value" id="n-preprint">–</div><div class="label">preprints</div></div>
+        <div class="figure added"><div class="value" id="n-added">–</div><div class="label">items added last week</div></div>
       </div>
 
       <div class="finder">
@@ -470,8 +473,9 @@
     $("who").textContent = me.name;
     try {   // a member who has not accepted the notice yet is shown it instead (api)
       const body = await api("/v1/contents");
-      $("items").textContent = fmt.format(body.items);
-      $("venues").textContent = fmt.format(body.venues);
+      for (const type of ["journalArticle", "conferencePaper", "preprint"])
+        $("n-" + type).textContent = fmt.format(body.by_type[type] || 0);
+      $("n-added").textContent = fmt.format(body.added_last_week);
       loadCollections();
     } catch (error) {
       if (!(error instanceof NotSignedIn)) $("list-note").textContent = error.message;

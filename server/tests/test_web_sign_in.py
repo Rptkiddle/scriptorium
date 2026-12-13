@@ -75,7 +75,7 @@ def test_signing_in_makes_a_member_and_a_session(world):
     assert world.browser.get("/v1/contents", headers=WEB).status_code == 428  # the notice first
     agree(world.browser)
     contents = world.browser.get("/v1/contents", headers=WEB)
-    assert contents.status_code == 200 and contents.json() == {"items": 0, "venues": 0}
+    assert contents.status_code == 200 and contents.json() == {"items": 0, "by_type": {}, "added_last_week": 0}
     world.db.rollback()
     log = world.db.execute("SELECT m.name, m.issuer, m.subject, l.request FROM usage_log l"
                            " JOIN members m ON m.id = l.member").fetchall()

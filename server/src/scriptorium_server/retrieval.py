@@ -31,10 +31,11 @@ FILTERS = ("authors", "authors_all", "years", "year_from", "year_to", "venues", 
            "text", "text_in")
 # Where the words of the `text` filter are looked for. The expressions are
 # those of the indexes in migrations/0009_keyword_indexes.sql; "all" also
-# takes items whose venue name holds the words.
+# takes items whose venue name holds the words. The venues are found first and
+# given as a list, so that both halves of "all" are answered from an index.
 _AUTHOR_WORDS = "to_tsvector('simple', i.creators)"
-_VENUE_WORDS = ("i.venue_id IN (SELECT id FROM venues WHERE to_tsvector('simple', name)"
-                " @@ websearch_to_tsquery('simple', %s))")
+_VENUE_WORDS = ("i.venue_id = ANY(ARRAY(SELECT id FROM venues WHERE to_tsvector('simple', name)"
+                " @@ websearch_to_tsquery('simple', %s)))")
 KEYWORD_FIELDS = {
     "all": f"((i.tsv || {_AUTHOR_WORDS}) @@ websearch_to_tsquery('simple', %s) OR {_VENUE_WORDS})",
     "title": "to_tsvector('simple', i.title) @@ websearch_to_tsquery('simple', %s)",

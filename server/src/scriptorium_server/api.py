@@ -458,7 +458,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
 
     @app.get("/v1/contents")
     def contents(request: Request) -> Any:
-        """The number of items and of venues with items, for the web page."""
+        """The page's figures: items, items of each type, items added last week."""
         return serve(request, "contents", {}, lambda conn, member: web.contents(conn))
 
     @app.get("/v1/health")

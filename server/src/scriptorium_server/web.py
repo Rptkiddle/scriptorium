@@ -24,6 +24,8 @@ from pathlib import Path
 
 import psycopg
 
+from scriptorium_server import retrieval
+
 PAGE = Path(__file__).parent / "web" / "index.html"
 SESSION_COOKIE = "scriptorium_session"
 LOGIN_COOKIE = "scriptorium_login"   # binds a sign-in under way to the browser that started it
@@ -36,10 +38,18 @@ def page() -> str:
 
 
 def contents(conn: psycopg.Connection) -> dict:
-    """The number of items and of venues with at least one item."""
-    row = conn.execute("SELECT count(*) AS items, count(DISTINCT venue_id) AS venues"
-                       " FROM items").fetchone()
-    return dict(row)
+    """The page's figures: the number of items, of each type, and of items
+    the latest finished weekly surveillance added (those of the last seven
+    days when none has run)."""
+    size = retrieval.collection_size(conn)
+    added = conn.execute(
+        "WITH run AS (SELECT started_at, finished_at FROM jobs WHERE kind = 'surveillance'"
+        "             AND status = 'done' ORDER BY finished_at DESC LIMIT 1)"
+        " SELECT count(*) AS n FROM items i WHERE i.provenance_kind = 'surveillance' AND"
+        " CASE WHEN EXISTS (SELECT 1 FROM run)"
+        "      THEN i.added_at BETWEEN (SELECT started_at FROM run) AND (SELECT finished_at FROM run)"
+        "      ELSE i.added_at >= now() - interval '7 days' END").fetchone()["n"]
+    return {"items": size["items"], "by_type": size["by_type"], "added_last_week": added}
 
 
 def _hash(token: str) -> str:

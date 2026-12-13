@@ -1592,7 +1592,7 @@
   },
   "/v1/contents": {
    "get": {
-    "description": "The number of items and of venues with items, for the web page.",
+    "description": "The page's figures: items, items of each type, items added last week.",
     "operationId": "contents_v1_contents_get",
     "responses": {
      "200": {

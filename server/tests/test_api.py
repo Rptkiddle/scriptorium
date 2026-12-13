@@ -110,8 +110,14 @@ def test_the_web_page_is_open_and_its_contents_need_a_login(world):
     page = TestClient(world.app).get("/")
     assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
     assert "Scriptorium" in page.text and "/v1/contents" in page.text
-    assert world.client.get("/v1/contents").json() == {"items": 5, "venues": 2}
-    assert [r["request"] for r in log(world)] == ["contents"]  # the page itself is not logged
+    assert world.client.get("/v1/contents").json() == {
+        "items": 5, "by_type": {"journalArticle": 4, "conferencePaper": 1}, "added_last_week": 5}
+    world.db.execute("INSERT INTO jobs (kind, status, started_at, finished_at) VALUES"
+                     " ('surveillance', 'done', now() - interval '2 hours', now() - interval '1 hour')")
+    world.db.execute("UPDATE items SET added_at = now() - interval '90 minutes' WHERE doi = '10.1000/a'")
+    world.db.commit()
+    assert world.client.get("/v1/contents").json()["added_last_week"] == 1
+    assert [r["request"] for r in log(world)] == ["contents", "contents"]  # the page itself is not logged
 
 
 def test_a_request_without_an_accepted_login_is_refused_and_leaves_no_log_row(world):
