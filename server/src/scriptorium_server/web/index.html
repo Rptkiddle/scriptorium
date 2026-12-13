@@ -264,6 +264,16 @@
   .collections .delete:hover { color: var(--error); }
   .addto { display: inline-flex; gap: .4rem; align-items: center; margin: 0; }
   .addto input { flex: 0 1 12rem; padding: .2rem .4rem; font-size: .92rem; }
+  #about .lead { font-size: 1.08rem; }
+  #about .builders { padding-left: .8rem; border-left: 3px solid var(--highlight); }
+  #about h2 { font-family: Georgia, "Times New Roman", serif; font-size: 1.25rem; margin-top: 2rem; }
+  #about ol, #about ul { padding-left: 1.3rem; }
+  #about li { margin: .35rem 0; }
+  #about .steps li { margin: .7rem 0; padding-left: .2rem; }
+  #about .steps li::marker { color: var(--accent); font-weight: 600; }
+  #about q { font-style: italic; }
+  .command { display: flex; align-items: flex-start; gap: .6rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .7rem .8rem; }
+  .command code { flex: 1; background: none; border: 0; padding: 0; font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere; }
   code { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .05rem .3rem; overflow-wrap: anywhere; }
 </style>
 </head>
@@ -287,31 +297,83 @@
   </header>
 
   <section id="about">
-    <p>Scriptorium is a shared collection of academic literature for the
-      <a href="https://societal-analytics.nl">Societal Analytics Lab</a>. It holds journal
-      articles, conference papers and preprints from the venues we follow, with their
-      abstracts, and paragraphs from the full text of part of them. Members search it,
-      through their own AI agent or on this page, to find, read and cite literature.</p>
+    <p class="lead">Scriptorium is a self-maintaining collection of academic literature for the
+      <a href="https://societal-analytics.nl">Societal Analytics Lab</a>, and a set of tools for
+      working with it via agents (LLMs). It holds verified metadata for more than two million journal
+      articles, conference papers and preprints from the venues we follow, and full text for a first
+      part of them, with about 750,000 more articles from 2020 onwards coming soon.</p>
+    <p class="builders">Scriptorium is built by Rupert Kiddle and Wouter van Atteveldt. We are still
+      building and improving it, and we welcome your suggestions and feedback! Be aware that while it
+      is under development, there may be problems or outages.</p>
 
     <div class="signin" id="signin">
-      <h2>Members</h2>
+      <h2>Sign in</h2>
       <p>Sign in with your lab account to search the collection and see your collections.</p>
       <p><a class="button" href="/auth/login">Sign in with your lab account</a></p>
       <p id="error" class="error" role="alert"></p>
     </div>
 
-    <h2>How it works</h2>
-    <p>The server keeps the collection up to date. Each week it collects the new
-      publications of every venue it follows. Each publication is indexed, so it can be
-      found by meaning as well as by exact words.</p>
-    <p>Members use Scriptorium mainly through their own AI agent. Any agent app that
-      supports MCP connects to the address below and signs in with the lab account;
-      nothing is installed. The agent can then search the collection, read from it, add
-      publications to it and keep collections of items for its user.</p>
+    <h2>Two ways to use Scriptorium</h2>
+    <p><strong>Through your AI agent.</strong> You ask your agent in your own words, and it searches
+      Scriptorium, reads from it and keeps collections for you. This is the main way to use
+      Scriptorium.</p>
+    <p><strong>On this website.</strong> You search the same collection yourself, look through your
+      collections, export references and upload PDFs. The website and your agent share one account,
+      so a collection your agent makes appears here, and the other way round. They work together.</p>
 
-    <h2>Getting started</h2>
-    <p>Connect your agent app to <code id="mcp-address"></code>: see the
-      <a href="https://github.com/Rptkiddle/scriptorium/blob/collaborative/docs/connect.md">guide to connecting an agent</a>.</p>
+    <h2>Set up your agent</h2>
+    <p>For an agent that runs in a terminal on your computer, such as Claude Code, run this command
+      once:</p>
+    <div class="command">
+      <code id="mcp-command"></code>
+      <button type="button" class="quiet" id="mcp-copy">Copy</button>
+    </div>
+    <ol>
+      <li>Start your agent and type <code>/mcp</code>.</li>
+      <li>Choose <code>scriptorium</code> and authenticate. Your browser opens the lab login.</li>
+      <li>At your first question, Scriptorium asks you to accept a short notice about what it
+        records.</li>
+    </ol>
+    <p>Support for chat apps, such as the Claude and ChatGPT apps, is coming very soon.</p>
+
+    <h2>A first walkthrough</h2>
+    <ol class="steps">
+      <li><strong>Search with your agent.</strong> Ask for literature on a topic, and say what kind
+        you want. For example: <q>Find journal articles from 2026 on news recommender systems and the
+        diversity of news people consume.</q> Your agent tells you how it searched and what it
+        found.</li>
+      <li><strong>Ask what a publication says.</strong> For example: <q>How does the first one
+        measure diversity?</q> Your agent can answer from a publication's full text where Scriptorium
+        has it. Where it does not, your agent works from the abstract and tells you so.</li>
+      <li><strong>Save a collection.</strong> Ask your agent: <q>Save these in a collection called
+        news diversity.</q> A collection is a named list of items that belongs to you.</li>
+      <li><strong>Look through it on this website.</strong> Open <a href="#collections">Collections</a>
+        and choose <em>Show items</em>. Each item shows its type (journal article, conference paper
+        or preprint), its authors, year and venue, and the start of its abstract.</li>
+      <li><strong>Export your references.</strong> <em>Export .bib</em> gives you a file for your
+        reference manager or your manuscript.</li>
+      <li><strong>Upload PDFs for full text.</strong> A collection shows how many of its items have
+        full text. For the others, choose <em>Upload PDFs</em> and hand in the PDFs you have.
+        Scriptorium checks each PDF, reads its text and then discards the file. From then on your
+        agent can work with the full text of those publications.</li>
+      <li><strong>Find it again later.</strong> <a href="#history">History</a> lists every search
+        made in your name, by your agent and on this website. You can repeat a search, keep its
+        results as a collection, or clear your history.</li>
+    </ol>
+
+    <h2>Good to know</h2>
+    <ul>
+      <li>Your conversations are yours! Scriptorium does not see what you and your agent say to each
+        other. It records the searches and lookups made by your agent. You can see them under
+        <a href="#history">History</a> and delete them there at any time (irreversibly).</li>
+      <li>For now, Scriptorium shares full text only for open-access publications. For any other
+        publication you can upload your own PDF; either via agent or web interface. Scriptorium then
+        works with its full text for you, and for other users who have uploaded the same publication
+        themselves. We are looking at ways to widen access to full text.</li>
+      <li>Scriptorium is an open-source project with room to grow! We are open to ideas and feedback:
+        tell us what works, what does not, and what you would like it to do, and we will do our best
+        to make it happen.</li>
+    </ul>
   </section>
 
   <section id="notice" hidden>
@@ -1444,7 +1506,13 @@
       if (!signedIn) { e.preventDefault(); $("signin").scrollIntoView({ behavior: "smooth", block: "center" }); }
     });
   }
-  $("mcp-address").textContent = location.origin + "/mcp";
+  const command = `claude mcp add --transport http --scope user --client-id scriptorium-mcp --callback-port 8914 scriptorium ${location.origin}/mcp`;
+  $("mcp-command").textContent = command;
+  $("mcp-copy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(command); $("mcp-copy").textContent = "Copied"; }
+    catch { getSelection().selectAllChildren($("mcp-command")); }
+    setTimeout(() => { $("mcp-copy").textContent = "Copy"; }, 2000);
+  });
   $("signout").addEventListener("click", async () => {
     try { await fetch("/auth/logout", { method: "POST", credentials: "same-origin",
                                         headers: { "X-Scriptorium-Web": "1" } }); } catch {}
