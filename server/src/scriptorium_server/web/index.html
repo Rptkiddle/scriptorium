@@ -297,21 +297,21 @@
   </header>
 
   <section id="about">
-    <p class="lead">Scriptorium is a self-maintaining collection of academic literature for the
+    <p class="lead">Scriptorium is a self-maintaining collection of academic literature hosted by the
       <a href="https://societal-analytics.nl">Societal Analytics Lab</a>, and a set of tools for
       working with it via agents (LLMs). It holds weekly-updated verified metadata for more than two
       million journal articles, conference papers and preprints for 2020+ from the permissively
-      curated set of venues we follow. It also holds full text for a first part of them, with more
-      than 700k further publications coming soon, and users can additionally upload their
-      closed-access articles for personal use.</p>
-    <p class="builders">Scriptorium is built by Rupert Kiddle and Wouter van Atteveldt. We are still
-      building and improving it, and we welcome your suggestions and feedback! Be aware that while it
-      is under development, there may be problems or outages. For questions or help, contact
+      curated set of venues we follow. It also holds full text for more than 700k open access
+      publications, and users can additionally upload their closed-access articles for personal
+      use.</p>
+    <p class="builders">Scriptorium is being built by Rupert Kiddle and Wouter van Atteveldt. We
+      welcome your suggestions and feedback! Be aware that while it is under development, there may
+      be problems or outages. For questions or help, please contact
       <a href="mailto:r.t.kiddle@vu.nl">r.t.kiddle@vu.nl</a>.</p>
 
     <div class="signin" id="signin">
       <h2>Sign in</h2>
-      <p>Sign in with your lab account to search the collection and see your collections.</p>
+      <p>Sign in with your lab account to search the collection.</p>
       <p><a class="button" href="/auth/login">Sign in with your lab account</a></p>
       <p id="error" class="error" role="alert"></p>
     </div>
@@ -321,12 +321,18 @@
       Scriptorium, reads from it and keeps collections for you. This is the main way to use
       Scriptorium.</p>
     <p><strong>On this website.</strong> You search the same collection yourself, look through your
-      collections, export references and upload PDFs. The website and your agent share one account,
-      so a collection your agent makes appears here, and the other way round. They work together.</p>
+      collections, export or import items. The website and your agent share one account, so a
+      collection your agent makes appears here, and the other way round.</p>
 
     <h2>Set up your agent</h2>
-    <p>For an agent that runs in a terminal on your computer, such as Claude Code, run this command
-      once:</p>
+    <p>Scriptorium works with any agent that supports remote MCP servers. Add a server with these
+      settings:</p>
+    <ul>
+      <li>Address: <code id="mcp-address"></code></li>
+      <li>OAuth client ID: <code>scriptorium-mcp</code> (no secret)</li>
+      <li>Callback port: <code>8914</code></li>
+    </ul>
+    <p>For example, in Claude Code, run this command once in a terminal:</p>
     <div class="command">
       <code id="mcp-command"></code>
       <button type="button" class="quiet" id="mcp-copy">Copy</button>
@@ -341,41 +347,41 @@
 
     <h2>A first walkthrough</h2>
     <ol class="steps">
-      <li><strong>Search with your agent.</strong> Ask for literature on a topic, and say what kind
-        you want. For example: <q>Find journal articles from 2026 on news recommender systems and the
-        diversity of news people consume.</q> Your agent tells you how it searched and what it
-        found.</li>
+      <li><strong>Search with your agent.</strong> Ask for literature on a topic, ideally with some
+        scoping filters. For example: <q>Find journal articles from 2026 on news recommender systems
+        and the diversity of news people consume.</q> Your agent should report which specific search
+        tools it used and what it found.</li>
       <li><strong>Ask what a publication says.</strong> For example: <q>How does the first one
         measure diversity?</q> Your agent can answer from a publication's full text where Scriptorium
-        has it. Where it does not, your agent works from the abstract and tells you so.</li>
+        has it. Where it does not, your agent may suggest you provide the PDF to Scriptorium so it may
+        parse the full text and store it for you.</li>
       <li><strong>Save a collection.</strong> Ask your agent: <q>Save these in a collection called
         news diversity.</q> A collection is a named list of items that belongs to you.</li>
       <li><strong>Look through it on this website.</strong> Open <a href="#collections">Collections</a>
         and choose <em>Show items</em>. Each item shows its type (journal article, conference paper
-        or preprint), its authors, year and venue, and the start of its abstract.</li>
+        or preprint), its authors, year and venue, and abstract.</li>
       <li><strong>Export your references.</strong> <em>Export .bib</em> gives you a file for your
         reference manager or your manuscript.</li>
       <li><strong>Upload PDFs for full text.</strong> A collection shows how many of its items have
         full text. For the others, choose <em>Upload PDFs</em> and hand in the PDFs you have.
         Scriptorium checks each PDF, reads its text and then discards the file. From then on your
         agent can work with the full text of those publications.</li>
-      <li><strong>Find it again later.</strong> <a href="#history">History</a> lists every search
-        made in your name, by your agent and on this website. You can repeat a search, keep its
-        results as a collection, or clear your history.</li>
+      <li><strong>Find it again later.</strong> <a href="#history">History</a> lists your and your
+        agent's searches. You can repeat a search, keep its results as a collection, or clear your
+        history.</li>
     </ol>
 
     <h2>Good to know</h2>
     <ul>
-      <li>Your conversations are yours! Scriptorium does not see what you and your agent say to each
-        other. It records the searches and lookups made by your agent. You can see them under
-        <a href="#history">History</a> and delete them there at any time (irreversibly).</li>
-      <li>For now, Scriptorium shares full text only for open-access publications. For any other
-        publication you can upload your own PDF; either via agent or web interface. Scriptorium then
-        works with its full text for you, and for other users who have uploaded the same publication
-        themselves. We are looking at ways to widen access to full text.</li>
-      <li>Scriptorium is an open-source project with room to grow! We are open to ideas and feedback:
-        tell us what works, what does not, and what you would like it to do, and we will do our best
-        to make it happen.</li>
+      <li>On privacy: Scriptorium does not see what you and your agent say to each other. It records
+        the searches and lookups made by you and your agent only, as well as what records it
+        returned. You can see them under <a href="#history">History</a> and delete them there at any
+        time.</li>
+      <li>At this moment, Scriptorium automatically retrieves and shares full text only for
+        open-access publications. For any other publication you have the option to upload your own
+        PDFs; either via agent or web interface. Scriptorium then works with its full text for you,
+        and shares it only with other users who have uploaded the same publication themselves. We are
+        looking at ways to widen access to full text, so stay tuned!</li>
     </ul>
   </section>
 
@@ -1510,6 +1516,7 @@
     });
   }
   const command = `claude mcp add --transport http --scope user --client-id scriptorium-mcp --callback-port 8914 scriptorium ${location.origin}/mcp`;
+  $("mcp-address").textContent = location.origin + "/mcp";
   $("mcp-command").textContent = command;
   $("mcp-copy").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(command); $("mcp-copy").textContent = "Copied"; }
