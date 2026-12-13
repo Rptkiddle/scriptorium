@@ -18,7 +18,7 @@ from xml.etree import ElementTree as ET
 
 import psycopg
 
-from scriptorium_server import access, items
+from scriptorium_server import access, extractions, items
 from scriptorium_server.embedding import Embedder, embed_pending
 from scriptorium_server.reproduction_store import ReproductionStore, UnreadablePdf, digest, page_count
 from scriptorium_server.grobid import Grobid
@@ -384,13 +384,7 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
         conn.execute("INSERT INTO reproduction_fingerprints (md5, item) VALUES (%s, %s)"
                      " ON CONFLICT DO NOTHING", (md5, key))
     access.record_possession(conn, key, job.member, "upload")
-    conn.execute("DELETE FROM passages WHERE item = %s", (key,))
-    with conn.cursor().copy("COPY passages (item, idx, part, pages, text, embed_text, artefact)"
-                            " FROM STDIN") as copy:
-        for idx, p in enumerate(found):
-            copy.write_row((key, idx, p.part, p.pages, p.text,
-                            p.embed_text if p.embed_text != p.text else None, p.artefact))
-    conn.execute("UPDATE items SET has_extractions = true WHERE key = %s", (key,))
+    extractions.store(conn, key, found, source="upload", format="tei", source_id=md5)
     ctx.tei.put(key, path.name, md5, ctx.grobid.version(), 200, 0.0, tei=tei_xml)
     conn.commit()
     if ctx.embedder is not None:  # the passages, and the item when the upload admitted it

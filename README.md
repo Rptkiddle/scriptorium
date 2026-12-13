@@ -127,9 +127,12 @@ Filters (find tools): author, year, venue, publisher, category, type, has extrac
 - **Database.** PostgreSQL with pgvector, run as a server: tables, keyword search and vector search in one place.
 - **Jobs.** The background layer that fills the stores. One worker process takes entries from the job queue and writes results back; a run folder per job.
   - Surveillance: subscribed venues through OpenAlex, by index date with a marker per venue; research papers in English that are not retracted. Abstracts that are missing are looked up at Scopus, ScienceDirect and Springer Nature where their keys are set. Backfill once, at setup; weekly surveillance after.
+  - Acquisition, after each surveillance: for every item without extractions, the text is looked for at sources that publish it in machine-readable form: PubMed Central's open-data bucket (publisher JATS XML, matched by DOI through PMC's identifier table) and Semantic Scholar's full-text dataset (its weekly diffs, matched by DOI or arXiv ID; one keyed request a week). No PDF is fetched and no publisher website is asked. Each extraction records its source, the source's identifier, and the version of the work in OpenAlex's terms (submittedVersion, acceptedVersion, publishedVersion); a later version replaces an earlier one, and extractions made from a member's upload are never replaced. Items are looked for whatever their licence; who may read the extractions is decided per request by the layer policy.
+  - Passages: one cutter for every format (`passages.py`); a reader per format (`tei.py` for GROBID's output, `readers/jats.py`, `readers/s2orc.py`) hands it paragraphs with their section headings.
+  - Outside hosts: every request is paced per host, a wait the host asks for is obeyed, a host that keeps refusing is left alone for a time that outlasts the job, and requests per host and day are counted (`sources/hosts.py`).
   - Extraction job: parse (GROBID), check the PDF against its item (DOI on the first page, or title), strip annotations and file metadata, cut into paragraph passages (references, captions and tables excluded; publishers' download stamps removed), store, embed. A PDF outside the collection creates a verified item. A rejected PDF is deleted, with the reason in the member's upload progress.
-- **Schedule.** The worker starts the weekly surveillance and, after it, the backup, at the day and hour in the settings.
-- **Backup.** Weekly and on request, Scriptorium data only: every table of the database and new PDFs and parsed texts, kept for a set number of days, to a folder on the server. Restore is a host command.
+- **Schedule.** The worker starts the weekly surveillance and, after it, the acquisition and the backup, at the day and hour in the settings.
+- **Backup.** Weekly and on request, Scriptorium data only: every table of the database and new PDFs, parsed texts and source texts, kept for a set number of days, to a folder on the server. Restore is a host command.
 - **Admin menu.** For a running server, from an admin's own agent (the admin tools of Table 1). Every change is previewed first, made on confirmation, and logged with before and after.
 - **Admin command.** On the host. Install and repair; the login settings; keys for outside sources; the places of the server's parts; how long backups are kept; the admin mark. A login in the wrong hands can therefore not make more admins, point the server at another login provider, or shorten the backups.
 - **Settings.** One readable file, each setting with a one-line explanation. Keys for outside sources are shown as set or not set. Venues and members are data, not settings.
@@ -156,9 +159,9 @@ Filters (find tools): author, year, venue, publisher, category, type, has extrac
 
 ## 6. Status
 
-Built: the collection with surveillance (the first run per venue and the weekly run), retrieval, extractions from uploaded PDFs, collections, exchange by file, login, notice, the MCP endpoint, the admin menu, backup.
+Built: the collection with surveillance (the first run per venue and the weekly run), retrieval, extractions from uploaded PDFs and from PubMed Central and Semantic Scholar (acquisition), collections, exchange by file, login, notice, the MCP endpoint, the admin menu, backup.
 
-Not built yet: workflows (search, discovery, interrogation) as instructions the server hands to the agent; surveillance of proceedings and preprint servers; features for members working together; server-side retrieval of open-access extractions.
+Not built yet: workflows (search, discovery, interrogation) as instructions the server hands to the agent; surveillance of proceedings and preprint servers; features for members working together; acquisition from the Elsevier and Springer Nature APIs.
 
 Wish list: cross-encoder reranking of the top retrieval results (Qwen3-Reranker-0.6B), switched by a setting, adopted only if a test shows it helps.
 

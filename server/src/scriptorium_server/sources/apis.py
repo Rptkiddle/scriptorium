@@ -1,8 +1,11 @@
 """Requests to the outside sources: Crossref, Semantic Scholar, OpenAlex.
 
 One retrying JSON request with per-caller retry settings, the Crossref
-wrapper, the Semantic Scholar key header, and a text normaliser. Requests that carry an API key never follow redirects,
-so a key reaches only the host it was meant for.
+wrapper, the Semantic Scholar key header, and a text normaliser. Requests
+that carry an API key never follow redirects, so a key reaches only the
+host it was meant for. Every request passes the host's gate (hosts.py):
+it is paced, a wait the host asks for is obeyed, and a host that keeps
+refusing is left alone.
 """
 
 import os
@@ -11,7 +14,10 @@ import time
 
 import requests
 
-from scriptorium_server.identity import norm_doi  # noqa: F401 (used by callers of this module)
+from scriptorium_server.identity import (
+    norm_doi,  # noqa: F401 (used by callers of this module)
+)
+from scriptorium_server.sources import hosts
 
 CROSSREF = "https://api.crossref.org"
 S2 = "https://api.semanticscholar.org/graph/v1"
@@ -71,17 +77,23 @@ def request_json(
     404 returns not_found instead when it is given. Semantic Scholar calls
     carry the key header. A call carrying a key (a key header, or an
     api_key parameter) does not follow redirects, so the key never reaches
-    another host."""
+    another host. A reply that names a wait (Retry-After) is obeyed in
+    place of wait_429; a host still refusing at the last attempt is left
+    alone for a time (hosts.Stopped, a RuntimeError, also for every later
+    request to it)."""
     headers = {**(s2_headers() if url.startswith(S2) else {}), **(headers or {})}
     keyed = (any(h.lower() in KEY_HEADERS for h in headers)
              or "api_key" in (params or {}))
     for attempt in range(attempts):
         try:
+            hosts.before(url)
             resp = session.request(method, url, params=params, json=json_body,
                                    headers=headers, timeout=timeout,
                                    allow_redirects=not keyed)
-            if resp.status_code == 429:
-                time.sleep(wait_429 * (attempt + 1))
+            asked = (getattr(resp, "headers", None) or {}).get("Retry-After")
+            if resp.status_code == 429 or (resp.status_code == 503 and asked):
+                if not hosts.refused(url, asked):
+                    time.sleep(wait_429 * (attempt + 1))
                 continue
             if resp.status_code == 404 and not_found is not None:
                 return not_found
@@ -94,9 +106,44 @@ def request_json(
                 raise
             time.sleep(wait_error * (attempt + 1))
     else:
-        raise RuntimeError(f"rate-limited after {attempts} attempts: {url}")
+        hosts.stop(url, f"refused {attempts} requests in a row")
+        raise hosts.Stopped(f"rate-limited after {attempts} attempts: {url}")
     # A client error ended the loop.
     raise requests.HTTPError(f"{resp.status_code} Client Error for url: {url}", response=resp)
+
+
+def request_bytes(session: requests.Session, url: str, *, headers: dict | None = None,
+                  attempts: int = 4, wait_429: float = 5, wait_error: float = 2,
+                  timeout: float = 60) -> bytes | None:
+    """GET url and return the body, or None for a 404. Retried and gated
+    like request_json; never used with a key."""
+    for attempt in range(attempts):
+        try:
+            hosts.before(url)
+            resp = session.get(url, headers=headers, timeout=timeout)
+            asked = (getattr(resp, "headers", None) or {}).get("Retry-After")
+            if resp.status_code == 429 or (resp.status_code == 503 and asked):
+                if not hosts.refused(url, asked):
+                    time.sleep(wait_429 * (attempt + 1))
+                continue
+            if resp.status_code == 404:
+                return None
+            if 400 <= resp.status_code < 500 and resp.status_code != 408:
+                raise requests.HTTPError(f"{resp.status_code} Client Error for url: {url}",
+                                         response=resp)
+            resp.raise_for_status()
+            return resp.content
+        except requests.HTTPError as exc:
+            status = getattr(exc.response, "status_code", 500)
+            if attempt == attempts - 1 or (400 <= status < 500 and status != 408):
+                raise
+            time.sleep(wait_error * (attempt + 1))
+        except requests.RequestException:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(wait_error * (attempt + 1))
+    hosts.stop(url, f"refused {attempts} requests in a row")
+    raise hosts.Stopped(f"rate-limited after {attempts} attempts: {url}")
 
 
 def crossref_get(session: requests.Session, url: str, **params) -> dict:

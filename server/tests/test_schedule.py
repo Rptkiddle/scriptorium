@@ -33,13 +33,13 @@ def test_the_surveillance_and_the_backup_are_queued_once_at_their_moment(db, tmp
     assert schedule.due(db, now, MONDAY_3 - datetime.timedelta(minutes=1)) == []  # a week old
     ids = schedule.due(db, now, MONDAY_3 + datetime.timedelta(seconds=40))
     rows = db.execute("SELECT kind, status, payload, member FROM jobs ORDER BY id").fetchall()
-    assert len(ids) == 2 and [r["kind"] for r in rows] == ["surveillance", "backup"]
+    assert len(ids) == 3 and [r["kind"] for r in rows] == ["surveillance", "acquisition", "backup"]
     assert rows[0]["payload"] == {"scheduled": "2026-11-30T03:00"} and rows[0]["member"] is None
     assert schedule.due(db, now, MONDAY_3 + datetime.timedelta(minutes=5)) == []  # not twice
     db.execute("UPDATE jobs SET status = 'done'")
     assert schedule.due(db, now, MONDAY_3 + datetime.timedelta(hours=2)) == []  # nor once done
     week_later = schedule.due(db, now, MONDAY_3 + datetime.timedelta(days=7, hours=1))
-    assert len(week_later) == 2  # a worker that started an hour late still runs them
+    assert len(week_later) == 3  # a worker that started an hour late still runs them
 
 
 def test_a_moment_missed_by_more_than_the_grace_waits_for_next_week(db, tmp_path):

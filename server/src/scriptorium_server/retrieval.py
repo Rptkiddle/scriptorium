@@ -175,6 +175,10 @@ def item(conn: psycopg.Connection, key: str, member: int | None = None) -> dict 
     state = access.state(conn, row["key"], member)
     if state["extractions"] not in ("open", "yours"):
         extra["passages"] = 0
+    made = conn.execute("SELECT source, version FROM extractions WHERE item = %s",
+                        (row["key"],)).fetchone()
+    if made:  # which copy of the work the extractions were made from
+        extra["extractions_source"], extra["extractions_version"] = made["source"], made["version"]
     return {**_item(row, FIELDS), "creators": row["creators"], **extra, **state}
 
 
@@ -255,7 +259,8 @@ def search_passages(conn: psycopg.Connection, embedder: Embedder, query: str,
                     phrase: str | None = None, member: int | None = None) -> dict:
     """Passages of the extractions the member may read nearest the query,
     within the item filters and, when given, holding the exact phrase:
-    {"passages"}, each with its text, part, pages, score and the item it
+    {"passages"}, each with its text, part, pages, section heading, the
+    version of the work it was extracted from, score and the item it
     belongs to."""
     if not (query or "").strip():
         raise BadRequest("a search needs a query")
@@ -265,8 +270,8 @@ def search_passages(conn: psycopg.Connection, embedder: Embedder, query: str,
     condition += keyword + f" AND p.embedding IS NOT NULL AND {access.READABLE}"
     access.as_reader(conn, member)
     values += keyword_values
-    columns = ("p.item, p.idx, p.part, p.pages, p.text, i.citation_key, i.title, i.year,"
-               " i.creators")
+    columns = ("p.item, p.idx, p.part, p.pages, p.section, p.text, i.citation_key, i.title,"
+               " i.year, i.creators")
     source = "FROM passages p JOIN items i ON i.key = p.item"
     if (filters or {}).get("item_keys"):
         sql = (f"WITH chosen AS MATERIALIZED (SELECT {columns}, p.embedding {source}"
@@ -278,8 +283,12 @@ def search_passages(conn: psycopg.Connection, embedder: Embedder, query: str,
         sql = (f"SELECT {columns}, p.embedding <=> %s::halfvec AS distance {source}"
                f" WHERE {condition} ORDER BY distance LIMIT %s")
         rows = conn.execute(sql, [vector, *values, count]).fetchall()
+    versions = {v["item"]: v["version"] for v in conn.execute(
+        "SELECT item, version FROM extractions WHERE item = ANY(%s)",
+        (list({r["item"] for r in rows}),)).fetchall()} if rows else {}
     return {"passages": [{
         "item": r["item"], "passage": r["idx"], "part": r["part"], "pages": r["pages"],
+        "section": r["section"], "version": versions.get(r["item"]),
         "text": r["text"], "score": round(1 - r["distance"], 4),
         "citation_key": r["citation_key"], "title": r["title"], "year": r["year"],
         "authors": author_names(r["creators"])} for r in rows]}

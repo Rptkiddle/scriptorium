@@ -67,7 +67,7 @@ def test_backup_then_restore_gives_the_same_counts(db, filled, second_schema, tm
     key, data = filled
     folder = tmp_path / "backups"
     result = backup.backup(db, data, folder, 14, NOW)
-    assert result["tables"]["items"]["rows"] == 1 and result["copied"] == {"pdfs": 1, "tei": 2}
+    assert result["tables"]["items"]["rows"] == 1 and result["copied"] == {"pdfs": 1, "tei": 2, "sources": 0}
     assert "tsv" not in result["tables"]["items"]["columns"]  # computed by the database
 
     target = tmp_path / "restored"
@@ -96,7 +96,8 @@ def test_second_backup_copies_only_new_files(db, filled, tmp_path):
     (data / "pdfs" / "cd" / "new.pdf").write_bytes(b"new")
     (data / "tei" / "parsed.jsonl").write_text("{}\n{}\n")  # the record grows
     result = backup.backup(db, data, folder, 14, NOW + timedelta(days=1))
-    assert result["copied"] == {"pdfs": 1, "tei": 1} and result["files"] == {"pdfs": 2, "tei": 2}
+    assert result["copied"] == {"pdfs": 1, "tei": 1, "sources": 0} and result["files"] == {
+        "pdfs": 2, "tei": 2, "sources": 0}
     assert (folder / "files" / "tei" / "parsed.jsonl").read_text() == "{}\n{}\n"
     assert len(backup.runs(folder)) == 2
 
