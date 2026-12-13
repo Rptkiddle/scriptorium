@@ -10,6 +10,7 @@ from scriptorium_server.identity import (
     normalise_title,
     pair_action,
     query_key,
+    query_name,
     rank,
     record_line,
     version_pairs,
@@ -78,6 +79,14 @@ def test_query_key_reduces_any_typed_form_to_one_key():
     assert query_key("Flöck") == "flock" and query_key("Le") == "le"
     assert query_key("Müller-Lüdenscheidt") == "muller-ludenscheidt"
     assert query_key("Gabriel García Márquez") == "marquez"
+
+
+def test_query_name_separates_the_given_name_from_the_surname_key():
+    assert query_name("Wim van Aalst") == ("aalst", "wim")
+    assert query_name("Aalst, W.") == ("aalst", "w") and query_name("W.M.P. van Aalst") == ("aalst", "w")
+    assert query_name("van Aalst") == ("aalst", "") and query_name("Aalst") == ("aalst", "")
+    assert query_name("Jean-Pierre Dupont") == ("dupont", "jean") and query_name("Le") == ("le", "")
+    assert query_name("José Flöck") == ("flock", "jose")
 
 
 # --- versions ------------------------------------------------------------------

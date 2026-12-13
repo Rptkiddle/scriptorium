@@ -16,13 +16,14 @@ class Filters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     authors: list[str] | None = Field(
-        None, description="Items by any of these authors. Any spelling of a name works. Matching is"
-                          " by surname only, so authors who share a surname are not told apart:"
-                          " check the returned author names, or add the text filter with a first"
-                          " name and text_in authors.")
+        None, description="Items by any of these authors. Give a surname, or a surname with a"
+                          " given name or initial (\"Jane Smith\", \"Smith, J.\"). A surname"
+                          " alone matches every author with that surname. With a given name,"
+                          " the first letter must agree, and two full first names must be"
+                          " equal. Authors with the same full name are not told apart.")
     authors_all: list[str] | None = Field(
         None, description="Items by all of these authors together (co-authored items)."
-                          " Matching is by surname only.")
+                          " Names match as in authors.")
     years: list[int] | None = Field(None, description="Items published in any of these years.")
     year_from: int | None = Field(None, description="Items published in this year or later.")
     year_to: int | None = Field(None, description="Items published in this year or earlier.")

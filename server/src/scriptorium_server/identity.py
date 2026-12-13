@@ -30,7 +30,11 @@ any spelling of a surname finds the author:
 - a hyphenated surname gives the whole and its parts (typographic hyphens
   and dashes count as "-");
 - a filter value is reduced to its surname's last such word ("Wim van
-  Aalst", "Aalst, W." -> aalst).
+  Aalst", "Aalst, W." -> aalst);
+- a filter value that also carries a given name or an initial matches only
+  authors whose given name agrees with it: the first letters are equal,
+  and two full first names are equal ("Wim" finds "W." and "Wim", not
+  "Willem"). An author stored without a given name matches.
 
 VERSIONS
 
@@ -199,6 +203,21 @@ def query_key(value: str) -> str:
         value = value.split(",", 1)[0]
     words = _words(value)
     return _keep(words)[-1] if words else ""
+
+
+def query_name(value: str) -> tuple[str, str]:
+    """(surname key, given) of a creators filter value. `given` is the first
+    word of the given name, or its initial, folded like the key; "" when the
+    value holds a surname only ("Aalst", "van Aalst"). "Wim van Aalst" and
+    "Aalst, W." give ("aalst", "wim") and ("aalst", "w")."""
+    key = query_key(value)
+    if "," in value:
+        given = _words(value.split(",", 1)[1])[:1]
+    else:
+        words = _words(value)
+        given = words[:1] if len(words) > 1 and words[0] not in PARTICLES else []
+    given = re.split(r"[.\-]", given[0])[0] if given else ""
+    return key, "" if given == key else given
 
 
 # Creator roles shown with a mark in author lists; authors, presenters and

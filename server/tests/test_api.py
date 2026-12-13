@@ -213,9 +213,52 @@ def test_filters_combine_with_and(world):
 
 
 def test_author_matches_any_name_form(world):
-    for typed in ("van Aalst", "Aalst", "Wim van Aalst", "aalst, w."):
+    for typed in ("van Aalst", "Aalst", "Anna van Aalst", "aalst, a."):
         reply = world.client.post("/v1/items", json={"filters": {"authors": [typed]}})
         assert titles(reply) == ["Echo chambers in online news"], typed
+
+
+def test_a_given_name_in_the_author_filter_must_agree(world):
+    def by(first, last, doi):
+        record = paper(f"Paper by {first} {last}".strip(), last, doi, 2024)
+        record["creators"] = [{"creatorType": "author", "firstName": first, "lastName": last}]
+        return record
+
+    people = [by("Wouter", "van Dijk", "10.1000/p1"), by("W.", "van Dijk", "10.1000/p2"),
+              by("Willem H.", "van Dijk", "10.1000/p3"), by("José", "van Dijk", "10.1000/p4"),
+              by("", "van Dijk", "10.1000/p5"), by("", "Sanne van Dijk", "10.1000/p6"),
+              by("Gabriel", "García Dijk", "10.1000/p7"), by("Jean-Pierre", "Dijk", "10.1000/p8")]
+    for record in people:
+        admit(world.db, record, "surveillance")
+    world.db.commit()
+
+    def found(*names, **more):
+        reply = world.client.post("/v1/items", json={"filters": {"authors": list(names), **more},
+                                                     "count": 50})
+        assert reply.status_code == 200, reply.json()
+        return sorted(t.removeprefix("Paper by ").strip() for t in titles(reply))
+
+    everyone = sorted(f"{r['creators'][0]['firstName']} {r['creators'][0]['lastName']}".strip()
+                      for r in people)
+    assert found("van Dijk") == everyone and found("Dijk") == everyone  # a surname alone: as before
+    # a full first name: the same name, the initial, and authors stored without a given name
+    assert found("Wouter van Dijk") == ["W. van Dijk", "Wouter van Dijk", "van Dijk"]
+    assert found("Dijk, W.") == ["W. van Dijk", "Willem H. van Dijk", "Wouter van Dijk", "van Dijk"]
+    assert found("H. van Dijk") == ["Willem H. van Dijk", "van Dijk"]       # a middle initial
+    assert found("Jose van Dijk") == ["José van Dijk", "van Dijk"]           # accents ignored
+    assert found("José van Dijk") == ["José van Dijk", "van Dijk"]
+    assert found("Sanne van Dijk") == ["Sanne van Dijk", "van Dijk"]         # a whole name in one field
+    assert found("Tom van Dijk") == ["van Dijk"]
+    assert found("García Dijk") == ["Gabriel García Dijk", "van Dijk"]       # a two-word surname
+    assert found("Jean-Pierre Dijk") == ["Jean-Pierre Dijk", "van Dijk"]
+    assert found("J.-P. Dijk") == ["Jean-Pierre Dijk", "José van Dijk", "van Dijk"]
+    assert found("Wouter van Dijk", "José van Dijk") == [                    # any of several names
+        "José van Dijk", "W. van Dijk", "Wouter van Dijk", "van Dijk"]
+    assert found("Wouter van Dijk", "Terpstra", year_from=2024) == [
+        "W. van Dijk", "Wouter van Dijk", "van Dijk"]
+    reply = world.client.post("/v1/items", json={"filters": {
+        "authors_all": ["Wouter van Dijk", "Kiddle"]}, "count": 0})
+    assert reply.json()["total"] == 0
 
 
 def test_text_filter_finds_words_in_the_chosen_field(world):

@@ -23,7 +23,7 @@ import psycopg
 from scriptorium_server import access
 from scriptorium_server import items as collection
 from scriptorium_server.embedding import Embedder, vector_literal
-from scriptorium_server.identity import author_names, classify, query_key
+from scriptorium_server.identity import PARTICLES, author_names, classify, query_name
 from scriptorium_server.sources.crossref import RegistryUnavailable
 
 FILTERS = ("authors", "authors_all", "years", "year_from", "year_to", "venues", "publishers",
@@ -68,6 +68,39 @@ def _lower(values: list[str]) -> list[str]:
     return [str(v).strip().lower() for v in values]
 
 
+# An author's words as stored at their place in the item's list: `first`
+# from the given name, `last` from the surname field without the matched
+# key and particles (a whole name is sometimes stored there).
+_NAME_WORDS = """
+    ARRAY(SELECT split_part(w, '-', 1) FROM regexp_split_to_table(lower(unaccent(
+        coalesce(o.creators -> c.position ->> 'firstName', ''))), '[\\s.,;]+') w
+        WHERE w <> '') AS first,
+    ARRAY(SELECT w FROM regexp_split_to_table(lower(unaccent(coalesce(
+        o.creators -> c.position ->> 'lastName', o.creators -> c.position ->> 'name', ''))),
+        '[\\s.,;]+') w WHERE w <> '' AND w <> c.name_key AND w <> ALL(%s)) AS last"""
+_AGREES = "left(w, 1) = left(q.given, 1) AND (length(w) = 1 OR length(q.given) = 1 OR w = q.given)"
+_BY_NAME = f"""i.key IN (
+    SELECT c.item FROM (SELECT key, lower(unaccent(given)) AS given
+                        FROM unnest(%s::text[], %s::text[]) AS t(key, given)) q
+    JOIN item_creators c ON c.name_key = q.key
+    JOIN items o ON o.key = c.item
+    CROSS JOIN LATERAL (SELECT {_NAME_WORDS}) n
+    WHERE q.given = '' OR (n.first = '{{}}' AND n.last = '{{}}')
+       OR EXISTS (SELECT 1 FROM unnest(n.first) w WHERE {_AGREES})
+       OR EXISTS (SELECT 1 FROM unnest(n.last) w WHERE split_part(w, '-', 1) = q.given
+                  OR (n.first = '{{}}' AND {_AGREES})))"""
+
+
+def _by_author(names: list[tuple[str, str]]) -> tuple[str, list]:
+    """The condition and values for items by any of `names` (identity.query_name
+    pairs): by surname key, and by given name where a name carries one."""
+    keys = [key for key, _ in names]
+    if not any(given for _, given in names):
+        return ("EXISTS (SELECT 1 FROM item_creators c WHERE c.item = i.key"
+                " AND c.name_key = ANY(%s))"), [keys]
+    return _BY_NAME, [keys, [given for _, given in names], sorted(PARTICLES)]
+
+
 def where(filters: dict | None) -> tuple[str, list]:
     """The SQL condition (on items as `i`) and its values for a filters
     dict. Values within one filter match any; different filters must all
@@ -77,13 +110,11 @@ def where(filters: dict | None) -> tuple[str, list]:
         raise BadRequest(f"unknown filter(s): {', '.join(unknown)}; the filters are"
                          f" {', '.join(FILTERS)}")
     sql, values = ["TRUE"], []
-    by_author = "EXISTS (SELECT 1 FROM item_creators c WHERE c.item = i.key AND c.name_key = {})"
-    if "authors" in filters:
-        sql.append(by_author.format("ANY(%s)"))
-        values.append([query_key(a) for a in filters["authors"]])
-    for author in filters.get("authors_all", []):
-        sql.append(by_author.format("%s"))
-        values.append(query_key(author))
+    for names in ([filters["authors"]] if "authors" in filters else []) + [
+            [author] for author in filters.get("authors_all", [])]:
+        condition, given = _by_author([query_name(name) for name in names])
+        sql.append(condition)
+        values.extend(given)
     simple = {"years": "i.year = ANY(%s)", "year_from": "i.year >= %s", "year_to": "i.year <= %s",
               "types": "i.type = ANY(%s)", "has_extractions": f"{access.READABLE} = %s",
               "added_since": "i.added_at >= %s::date", "provenance": "i.provenance_kind = ANY(%s)",
