@@ -144,6 +144,16 @@
   .small { font-size: .92rem; }
   .pager { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1rem; }
   .pager button:disabled { opacity: .4; cursor: default; }
+  .more { margin-top: 1rem; }
+  .notice { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; max-width: 46rem; }
+  .notice pre { white-space: pre-wrap; font: inherit; margin: 0 0 1rem; }
+  .collections { list-style: none; margin: 0; padding: 0; }
+  .collections > li { border-top: 1px solid var(--line); padding: .7rem 0; }
+  .collections .name { font-weight: 600; }
+  .collections .actions { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin-top: .2rem; }
+  .addto { display: inline-flex; gap: .4rem; align-items: center; margin: 0; }
+  .addto input { flex: 0 1 12rem; padding: .2rem .4rem; font-size: .92rem; }
+  code { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .05rem .3rem; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -152,7 +162,9 @@
     <div class="brand">
       <h1><a href="#about" id="home">Scriptorium</a></h1>
       <nav class="menu" aria-label="Pages">
-        <a href="#about" id="dashboard-link" aria-disabled="true" title="Sign in to use the dashboard">Dashboard</a>
+        <a href="#about" id="dashboard-link" aria-disabled="true" title="Sign in to search">Search</a>
+        <a href="#about" id="collections-link" aria-disabled="true" title="Sign in to see your collections">Collections</a>
+        <a href="#about" id="about-link">About</a>
       </nav>
     </div>
     <div class="session">
@@ -163,60 +175,89 @@
   </header>
 
   <section id="about">
-    <p>Scriptorium is a shared literature collection for the 
-      <a href="https://societal-analytics.nl">Societal Analytics Lab</a>. It holds the
-      publications of the journals, proceedings and preprint servers we follow, with their
-      abstracts, and the extractions of many of them. Members' agents search it to find,
-      read and cite literature.</p>
+    <p>Scriptorium is a shared collection of academic literature for the
+      <a href="https://societal-analytics.nl">Societal Analytics Lab</a>. It holds journal
+      articles, conference papers and preprints from the venues we follow, with their
+      abstracts, and paragraphs from the full text of part of them. Members search it,
+      through their own AI agent or on this page, to find, read and cite literature.</p>
 
     <div class="signin" id="signin">
       <h2>Members</h2>
-      <p>Sign in with your lab account to see and search the collection.</p>
+      <p>Sign in with your lab account to search the collection and see your collections.</p>
       <p><a class="button" href="/auth/login">Sign in with your lab account</a></p>
       <p id="error" class="error" role="alert"></p>
     </div>
 
     <h2>How it works</h2>
     <p>The server keeps the collection up to date. Each week it collects the new
-      publications of every venue it follows, and it reads the PDFs members donate.
-      Each publication is indexed, so it can be found by meaning as well as by exact
-      words.</p>
-    <p>Members use Scriptorium through their own AI agent, such as Claude, with any agent
-      that supports MCP. A small program on the member's computer, the Scriptorium
-      client, gives the agent tools to look up, search and inspect publications,
-      download and donate PDFs, export BibTeX, and exchange items with Zotero.</p>
+      publications of every venue it follows. Each publication is indexed, so it can be
+      found by meaning as well as by exact words.</p>
+    <p>Members use Scriptorium mainly through their own AI agent. Any agent app that
+      supports MCP connects to the address below and signs in with the lab account;
+      nothing is installed. The agent can then search the collection, read from it, add
+      publications to it and keep collections of items for its user.</p>
 
     <h2>Getting started</h2>
-    <p>Ask an admin for an API key, then install the client:
-      see the <a href="https://github.com/rptkiddle/scriptorium/blob/main/docs/client.md">client setup guide</a>.</p>
+    <p>Connect your agent app to <code id="mcp-address"></code>: see the
+      <a href="https://github.com/Rptkiddle/scriptorium/blob/collaborative/docs/connect.md">guide to connecting an agent</a>.</p>
+  </section>
+
+  <section id="notice" hidden>
+    <div class="notice">
+      <pre id="notice-text"></pre>
+      <button type="button" id="notice-accept">I accept</button>
+      <p class="error" id="notice-error" role="alert"></p>
+    </div>
+  </section>
+
+  <section id="collections" hidden>
+    <div class="pane">
+      <div class="listhead"><h2>Your collections</h2></div>
+      <p class="muted small" id="collections-note"></p>
+      <ul class="collections" id="collection-list"></ul>
+    </div>
   </section>
 
   <section id="dashboard" hidden>
     <div>
       <div class="figures compact">
-        <div class="figure"><div class="value" id="items">–</div><div class="label">articles</div></div>
-        <div class="figure"><div class="value" id="venues">–</div><div class="label">journals and other venues</div></div>
+        <div class="figure"><div class="value" id="items">–</div><div class="label">items</div></div>
+        <div class="figure"><div class="value" id="venues">–</div><div class="label">venues</div></div>
       </div>
 
       <div class="finder">
         <form id="search-form" class="searchrow" role="search">
           <input id="q" type="search" aria-label="Search"
                  placeholder='Search: polarization "news media" -twitter'>
+          <select id="q-mode" aria-label="How to search">
+            <option value="words">By words</option>
+            <option value="meaning">By meaning</option>
+          </select>
           <select id="q-in" aria-label="Search in">
             <option value="all">All fields</option>
             <option value="title">Title</option>
             <option value="abstract">Abstract</option>
             <option value="authors">Authors</option>
-            <option value="venue">Journal</option>
+            <option value="venue">Venue</option>
           </select>
           <button type="submit">Search</button>
         </form>
 
         <div class="filters">
           <div class="filter">
-            <span class="filter-label">Journals</span>
+            <span class="filter-label">Types</span>
+            <div class="picker" id="type-picker"></div>
+            <span class="chips" id="type-chips"></span>
+          </div>
+          <div class="filter">
+            <span class="filter-label">Venues</span>
             <div class="picker" id="venue-picker"></div>
             <span class="chips" id="venue-chips"></span>
+          </div>
+          <div class="filter">
+            <span class="filter-label">Collections</span>
+            <div class="picker" id="collection-picker"></div>
+            <span class="chips" id="collection-chips"></span>
           </div>
           <div class="filter">
             <span class="filter-label">Years</span>
@@ -231,8 +272,8 @@
 
       <div class="pane" id="listing">
         <div class="listhead bar">
-          <h2 id="list-title">Articles</h2>
-          <label class="muted small">Sort
+          <h2 id="list-title">Items</h2>
+          <label class="muted small" id="order-label">Sort
             <select id="order">
               <option value="year">year, newest first</option>
               <option value="added">newest in Scriptorium</option>
@@ -242,6 +283,7 @@
         </div>
         <p class="muted small" id="list-note"></p>
         <ul class="items" id="item-list"></ul>
+        <button type="button" class="quiet more" id="more" hidden>Show more</button>
         <div class="pager" id="pager" hidden>
           <button type="button" id="prev">← Previous</button>
           <span class="muted small" id="page-info"></span>
@@ -252,9 +294,15 @@
     </div>
   </section>
 </main>
+<datalist id="names"></datalist>
 <script>
 (() => {
-  const PAGE = 25;          // articles per page
+  const PAGE = 25;          // items per page, and the first results of a search by meaning
+  const MOST = 100;         // the most results a search by meaning shows
+  const TYPES = { journalArticle: "Journal article", conferencePaper: "Conference paper",
+                  preprint: "Preprint", report: "Report", thesis: "Thesis",
+                  peerReview: "Peer review", standard: "Standard" };
+  const typeLabel = (type) => TYPES[type] || type || "";
   const $ = (id) => document.getElementById(id);
   const fmt = new Intl.NumberFormat();
 
@@ -273,7 +321,7 @@
   // --- talking to the server: the session cookie goes along, with the web header
   // that makes it count (the server explains why in web.py) --------------------
 
-  class NotSignedIn extends Error {}
+  class NotSignedIn extends Error {}   // also: signed in, but the notice is not accepted yet
 
   async function api(path, body, raw = false) {
     const options = { credentials: "same-origin",
@@ -292,6 +340,10 @@
       signedOut(data.error || "You are no longer signed in.");
       throw new NotSignedIn();
     }
+    if (reply.status === 428) {
+      showNotice();
+      throw new NotSignedIn();
+    }
     if (!reply.ok) throw new Error(data.error || "The server answered with an error (" + reply.status + ").");
     return data;
   }
@@ -302,15 +354,19 @@
 
   // --- the search: its state lives in the address, so a search can be bookmarked --
 
-  const state = { q: "", in: "all", venues: [], from: "", to: "",
-                  fulltext: false, order: "year", offset: 0 };
+  const state = { q: "", mode: "words", in: "all", types: [], venues: [], collections: [],
+                  from: "", to: "", extractions: false, order: "year", offset: 0, count: PAGE };
   let lastSearch = "#";  // the dashboard's address, to come back to from About
 
   function readAddress() {
     const query = new URLSearchParams(location.hash.startsWith("#?") ? location.hash.slice(2) : "");
     state.q = query.get("q") || "";
+    state.mode = query.get("mode") === "meaning" ? "meaning" : "words";
     state.in = query.get("in") || "all";
+    state.types = query.getAll("type");
     state.venues = query.getAll("venue");
+    state.collections = query.getAll("collection");
+    state.count = PAGE;
     state.from = query.get("from") || "";
     state.to = query.get("to") || "";
     state.extractions = query.get("extractions") === "1";
@@ -321,8 +377,11 @@
   function writeAddress() {
     const query = new URLSearchParams();
     if (state.q) query.set("q", state.q);
+    if (state.mode !== "words") query.set("mode", state.mode);
     if (state.in !== "all") query.set("in", state.in);
+    for (const t of state.types) query.append("type", t);
     for (const v of state.venues) query.append("venue", v);
+    for (const c of state.collections) query.append("collection", c);
     if (state.from) query.set("from", state.from);
     if (state.to) query.set("to", state.to);
     if (state.extractions) query.set("extractions", "1");
@@ -333,10 +392,15 @@
     history.replaceState(null, "", text ? lastSearch : location.pathname);
   }
 
-  function filters({ withVenues = true } = {}) {
+  const byMeaning = () => Boolean(state.q) && state.mode === "meaning";
+
+  // The filters in force; `without` leaves one out, for the picker that chooses it.
+  function filters({ without = "" } = {}) {
     const f = {};
-    if (state.q) { f.text = state.q; if (state.in !== "all") f.text_in = state.in; }
-    if (withVenues && state.venues.length) f.venues = state.venues;
+    if (state.q && !byMeaning()) { f.text = state.q; if (state.in !== "all") f.text_in = state.in; }
+    if (without !== "types" && state.types.length) f.types = state.types;
+    if (without !== "venues" && state.venues.length) f.venues = state.venues;
+    if (state.collections.length) f.collections = state.collections;
     const from = parseInt(state.from, 10), to = parseInt(state.to, 10);
     if (from) f.year_from = from;
     if (to) f.year_to = to;
@@ -346,20 +410,29 @@
 
   function showControls() {
     $("q").value = state.q;
+    $("q-mode").value = state.mode;
     $("q-in").value = state.in;
+    $("q-in").hidden = state.mode === "meaning";
+    $("q").placeholder = state.mode === "meaning" ? "Describe what you are looking for"
+                                                  : 'Search: polarization "news media" -twitter';
+    $("order-label").hidden = byMeaning();
     $("year-from").value = state.from;
     $("year-to").value = state.to;
     $("extractions").checked = state.extractions;
     $("order").value = state.order;
     const chip = (label, remove) => el("span", { className: "chip" }, label,
       el("button", { type: "button", "aria-label": "Remove " + label, on: { click: remove } }, "×"));
-    $("venue-chips").replaceChildren(...state.venues.map((v) =>
-      chip(v, () => { state.venues = state.venues.filter((x) => x !== v); changed(); })));
-    venuePicker?.label();
+    const chips = (id, name, labelOf) => $(id).replaceChildren(...state[name].map((v) =>
+      chip(labelOf(v), () => { state[name] = state[name].filter((x) => x !== v); changed(); })));
+    chips("type-chips", "types", typeLabel);
+    chips("venue-chips", "venues", (v) => v);
+    chips("collection-chips", "collections", collectionName);
+    for (const p of pickers) p.label();
   }
 
   function changed() {          // any change of search or filters starts at the first page
     state.offset = 0;
+    state.count = PAGE;
     run();
   }
 
@@ -381,44 +454,128 @@
   }
 
   async function signIn() {
-    let me, body;
+    let me;
     try {   // not signed in is no error here: the home page shows the sign-in
       const reply = await fetch("/auth/me", { credentials: "same-origin",
                                               headers: { "X-Scriptorium-Web": "1" } });
       if (reply.status === 401) return view();
       if (!reply.ok) throw new Error("The server answered with an error (" + reply.status + ").");
       me = await reply.json();
-      body = await api("/v1/contents");
     } catch (error) {
-      if (!(error instanceof NotSignedIn)) signedOut(error.message === "Failed to fetch" ? "The server could not be reached." : error.message);
+      signedOut(error.message === "Failed to fetch" ? "The server could not be reached." : error.message);
       return;
     }
     signedIn = true;
     $("error").textContent = "";
     $("who").textContent = me.name;
-    $("items").textContent = fmt.format(body.items);
-    $("venues").textContent = fmt.format(body.venues);
+    try {   // a member who has not accepted the notice yet is shown it instead (api)
+      const body = await api("/v1/contents");
+      $("items").textContent = fmt.format(body.items);
+      $("venues").textContent = fmt.format(body.venues);
+      loadCollections();
+    } catch (error) {
+      if (!(error instanceof NotSignedIn)) $("list-note").textContent = error.message;
+    }
     view();
   }
 
+  // --- the notice: a member accepts it once, here or in their agent app ----------
+
+  let noticeShown = false, noticeId = "";
+
+  async function showNotice() {
+    if (noticeShown) return;
+    noticeShown = true;
+    view();
+    try {
+      const reply = await api("/v1/notice");
+      noticeId = reply.notice;
+      $("notice-text").textContent = reply.text;
+    } catch (error) { failed($("notice-error"), error); }
+  }
+
+  $("notice-accept").addEventListener("click", async () => {
+    try {
+      await api("/v1/notice/accept", { notice: noticeId });
+      noticeShown = false;
+      loaded = false;
+      signIn();
+    } catch (error) { failed($("notice-error"), error); }
+  });
+
   function view() {
-    const dashboard = signedIn && location.hash !== "#about";
-    $("about").hidden = dashboard;
-    $("dashboard").hidden = !dashboard;
+    const page = !signedIn || location.hash === "#about" ? "about"
+               : noticeShown ? "notice"
+               : location.hash === "#collections" ? "collections" : "dashboard";
+    for (const id of ["about", "notice", "collections", "dashboard"]) $(id).hidden = id !== page;
     $("signin").hidden = signedIn;
     $("signin-open").hidden = signedIn;
     $("signout").hidden = !signedIn;
     $("who").hidden = !signedIn;
-    const link = $("dashboard-link");
-    link.href = signedIn ? lastSearch : "#about";
-    if (signedIn) { link.removeAttribute("aria-disabled"); link.removeAttribute("title"); }
-    else { link.setAttribute("aria-disabled", "true"); link.title = "Sign in to use the dashboard"; }
-    if (dashboard) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
-    if (dashboard && !loaded) {
+    const links = { dashboard: [$("dashboard-link"), lastSearch], collections: [$("collections-link"), "#collections"] };
+    for (const [name, [link, href]] of Object.entries(links)) {
+      link.href = signedIn ? href : "#about";
+      if (signedIn) { link.removeAttribute("aria-disabled"); link.removeAttribute("title"); }
+      else { link.setAttribute("aria-disabled", "true"); link.title = "Sign in first"; }
+      if (page === name) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
+    }
+    if (page === "about") $("about-link").setAttribute("aria-current", "page");
+    else $("about-link").removeAttribute("aria-current");
+    if (page === "collections") showCollections();
+    if (page === "dashboard" && !loaded) {
       loaded = true;
       readAddress();
       run();
     }
+  }
+
+  // --- the member's collections ---------------------------------------------------
+
+  let collections = [];
+
+  const collectionName = (id) => {
+    const c = collections.find((c) => String(c.collection) === String(id));
+    return c ? (c.name || c.workflow || "collection " + c.collection) : "collection " + id;
+  };
+
+  async function loadCollections() {
+    try {
+      collections = (await api("/v1/collections/list", { count: 200 })).collections;
+      $("names").replaceChildren(...collections.filter((c) => c.kind === "active")
+                                              .map((c) => el("option", { value: c.name })));
+    } catch { collections = []; }
+    return collections;
+  }
+
+  async function showCollections() {
+    const note = $("collections-note");
+    note.textContent = "Loading…";
+    await loadCollections();
+    note.textContent = collections.length ? ""
+      : "You have no collections yet. Add an item to one from the search, or ask your agent to keep items for you.";
+    $("collection-list").replaceChildren(...collections.map((c) => {
+      const status = el("span", { className: "muted small" });
+      const file = (format, label) => el("button", { type: "button", className: "linkbutton small",
+        on: { click: () => download(c, format, status) } }, label);
+      return el("li", {},
+        el("div", { className: "name" }, collectionName(c.collection)),
+        el("div", { className: "muted small" }, [
+          c.kind === "history" ? "found by " + (c.workflow || "a workflow") : "kept by you",
+          fmt.format(c.item_count) + (c.item_count === 1 ? " item" : " items"),
+          "made " + c.created.slice(0, 10)].join(" · ")),
+        el("div", { className: "actions" },
+          el("a", { className: "small", href: "#?collection=" + encodeURIComponent(c.collection) + "&order=added" }, "Show items"),
+          file("biblatex", "Download .bib"), file("csv", "Download table (.csv)"), status));
+    }));
+  }
+
+  async function download(collection, format, status) {
+    status.textContent = "Preparing…";
+    try {
+      const reply = await api("/v1/export/link", { collection: String(collection.collection), format });
+      status.textContent = "";
+      location.href = reply.link;
+    } catch (error) { failed(status, error); }
   }
 
   // --- the results ----------------------------------------------------------------
@@ -434,26 +591,33 @@
     const seq = ++itemSeq, note = $("list-note");
     note.textContent = "Loading…";
     try {
-      const reply = await api("/v1/items", { filters: filters(), count: PAGE, offset: state.offset,
-                                             order: state.order });
+      const meaning = byMeaning();
+      const reply = meaning
+        ? await api("/v1/search/items", { query: state.q, filters: filters(), count: state.count })
+        : await api("/v1/items", { filters: filters(), count: PAGE, offset: state.offset, order: state.order });
       if (seq !== itemSeq) return;
-      const total = reply.total;
-      const searching = Object.keys(filters()).length > 0;
-      $("list-title").textContent = fmt.format(total) + (total === 1 ? " article" : " articles");
-      $("item-list").replaceChildren(...reply.items.map(articleRow));
-      note.textContent = total ? "" : (searching ? "Nothing matches this search. Try fewer words or filters." : "The collection is empty.");
-      $("pager").hidden = total <= PAGE;
+      const total = meaning ? reply.items.length : reply.total;
+      const searching = Boolean(state.q) || Object.keys(filters()).length > 0;
+      $("list-title").textContent = meaning
+        ? fmt.format(total) + " closest " + (total === 1 ? "item" : "items")
+        : fmt.format(total) + (total === 1 ? " item" : " items");
+      $("item-list").replaceChildren(...reply.items.map(itemRow));
+      note.textContent = total ? (meaning ? "Ranked by how close the title and abstract are to what you described." : "")
+        : (searching ? "Nothing matches this search. Try fewer words or filters." : "The collection is empty.");
+      $("more").hidden = !(meaning && total === state.count && state.count < MOST);
+      $("pager").hidden = meaning || total <= PAGE;
       $("prev").disabled = state.offset === 0;
       $("next").disabled = state.offset + PAGE >= total;
-      $("page-info").textContent = total
+      $("page-info").textContent = total && !meaning
         ? `${fmt.format(state.offset + 1)}–${fmt.format(Math.min(state.offset + PAGE, total))} of ${fmt.format(total)}` : "";
     } catch (error) { if (seq === itemSeq) { $("item-list").replaceChildren(); failed(note, error); } }
   }
 
-  function articleRow(item) {
+  function itemRow(item) {
     const li = el("li");
-    const meta = [authors(item.authors), item.year, item.venue,
-                  item.has_extractions && "extractions"].filter(Boolean).join(" · ");
+    const meta = [typeLabel(item.type), authors(item.authors), item.year, item.venue,
+                  item.has_extractions && "extractions",
+                  item.score != null && "similarity " + item.score.toFixed(2)].filter(Boolean).join(" · ");
     li.append(
       el("button", { type: "button", className: "title", "aria-expanded": "false",
                      on: { click: (e) => toggleDetail(li, item.key, e.currentTarget) } }, item.title),
@@ -478,11 +642,32 @@
       item.reproduction_held && el("button", { type: "button", className: "linkbutton", on: { click: () => downloadPdf(item, status) } }, "Download PDF"),
       status,
     ];
+    const held = el("p", { className: "muted" });
+    const showHeld = (list) => {
+      held.textContent = list.length ? "In your collections: " + list.map((c) => collectionName(c.collection)).join(", ") : "";
+      held.hidden = !list.length;
+    };
+    const name = el("input", { type: "text", placeholder: "collection name", "aria-label": "Collection name" });
+    name.setAttribute("list", "names");
+    const add = el("form", { className: "addto", on: { submit: async (e) => {
+      e.preventDefault();
+      const collection = name.value.trim();
+      if (!collection) return;
+      try {
+        await api("/v1/collections/add", { collection, keys: [item.key] });
+        await loadCollections();
+        showHeld((await api("/v1/items/" + encodeURIComponent(key))).collections || []);
+        status.textContent = "Added to " + collection + ".";
+        name.value = "";
+      } catch (error) { failed(status, error); }
+    } } }, name, el("button", { type: "submit", className: "linkbutton" }, "Add to collection"));
+    showHeld(item.collections || []);
     box.replaceChildren(
       el("p", {}, item.abstract || el("span", { className: "muted" }, "No abstract.")),
-      el("p", { className: "muted" }, [item.venue, item.publisher, item.date || item.year,
+      el("p", { className: "muted" }, [typeLabel(item.type), item.venue, item.publisher, item.date || item.year,
         item.citation_key && "cite as " + item.citation_key].filter(Boolean).join(" · ")),
-      el("div", { className: "actions" }, links));
+      held,
+      el("div", { className: "actions" }, links, add));
   }
 
   async function copyBibtex(item, box, status) {
@@ -581,28 +766,57 @@
     return { label };
   }
 
-  const venuePicker = picker({
-    root: $("venue-picker"), title: "Journals", placeholder: "Find a journal",
-    chosen: () => state.venues,
-    setChosen: (values) => { state.venues = values; changed(); },
-    labelOf: (v) => v,
-    // the venues within the current search and other filters, with how many articles each
-    load: async (contains) => {
-      const reply = await api("/v1/facets", { field: "venue", contains, count: 50,
-                                              filters: filters({ withVenues: false }) });
-      return { choices: reply.values.map((v) => ({ value: v.value, label: v.value, count: v.items })),
-               note: !reply.values.length ? "No journal matches." : reply.more ? "Showing the 50 with most articles; type to find others." : "" };
-    },
-  });
+  const pickers = [
+    picker({
+      root: $("type-picker"), title: "Types", placeholder: "Find a type",
+      chosen: () => state.types,
+      setChosen: (values) => { state.types = values; changed(); },
+      labelOf: typeLabel,
+      // the types within the current search and other filters, with how many items each
+      load: async (contains) => {
+        const reply = await api("/v1/facets", { field: "type", count: 50, filters: filters({ without: "types" }) });
+        const values = reply.values.filter((v) => typeLabel(v.value).toLowerCase().includes(contains.toLowerCase()));
+        return { choices: values.map((v) => ({ value: v.value, label: typeLabel(v.value), count: v.items })),
+                 note: values.length ? "" : "No type matches." };
+      },
+    }),
+    picker({
+      root: $("venue-picker"), title: "Venues", placeholder: "Find a venue",
+      chosen: () => state.venues,
+      setChosen: (values) => { state.venues = values; changed(); },
+      labelOf: (v) => v,
+      load: async (contains) => {
+        const reply = await api("/v1/facets", { field: "venue", contains, count: 50,
+                                                filters: filters({ without: "venues" }) });
+        return { choices: reply.values.map((v) => ({ value: v.value, label: v.value, count: v.items })),
+                 note: !reply.values.length ? "No venue matches." : reply.more ? "Showing the 50 with most items; type to find others." : "" };
+      },
+    }),
+    picker({
+      root: $("collection-picker"), title: "Collections", placeholder: "Find a collection",
+      chosen: () => state.collections,
+      setChosen: (values) => { state.collections = values; changed(); },
+      labelOf: collectionName,
+      load: async (contains) => {
+        const list = (await loadCollections()).filter((c) =>
+          collectionName(c.collection).toLowerCase().includes(contains.toLowerCase()));
+        return { choices: list.map((c) => ({ value: String(c.collection), label: collectionName(c.collection), count: c.item_count })),
+                 note: list.length ? "" : "You have no such collection." };
+      },
+    }),
+  ];
 
   // --- the other controls -----------------------------------------------------------
 
   $("search-form").addEventListener("submit", (e) => {
     e.preventDefault();
     state.q = $("q").value.trim();
+    state.mode = $("q-mode").value;
     state.in = $("q-in").value;
     changed();
   });
+  $("q-mode").addEventListener("change", () => { state.mode = $("q-mode").value; if (state.q) changed(); else showControls(); });
+  $("more").addEventListener("click", () => { state.count = Math.min(MOST, state.count * 2); loadItems(); });
   $("q-in").addEventListener("change", () => { if (state.q) { state.in = $("q-in").value; changed(); } });
   for (const id of ["year-from", "year-to"]) {
     $(id).addEventListener("change", () => {
@@ -614,8 +828,8 @@
   $("extractions").addEventListener("change", () => { state.extractions = $("extractions").checked; changed(); });
   $("order").addEventListener("change", () => { state.order = $("order").value; changed(); });
   $("clear").addEventListener("click", () => {
-    Object.assign(state, { q: "", in: "all", venues: [], from: "", to: "",
-                           fulltext: false, offset: 0 });
+    Object.assign(state, { q: "", in: "all", types: [], venues: [], collections: [], from: "", to: "",
+                           extractions: false, offset: 0, count: PAGE });
     run();
   });
   $("prev").addEventListener("click", () => { state.offset = Math.max(0, state.offset - PAGE); run(); });
@@ -623,9 +837,12 @@
 
   // --- the header and the sign-in form ----------------------------------------------
 
-  $("dashboard-link").addEventListener("click", (e) => {
-    if (!signedIn) { e.preventDefault(); $("signin").scrollIntoView({ behavior: "smooth", block: "center" }); }
-  });
+  for (const id of ["dashboard-link", "collections-link"]) {
+    $(id).addEventListener("click", (e) => {
+      if (!signedIn) { e.preventDefault(); $("signin").scrollIntoView({ behavior: "smooth", block: "center" }); }
+    });
+  }
+  $("mcp-address").textContent = location.origin + "/mcp";
   $("signout").addEventListener("click", async () => {
     try { await fetch("/auth/logout", { method: "POST", credentials: "same-origin",
                                         headers: { "X-Scriptorium-Web": "1" } }); } catch {}
@@ -633,7 +850,7 @@
     signedOut();
   });
   addEventListener("hashchange", () => {
-    if (signedIn && location.hash !== "#about" && loaded) { readAddress(); run(); }
+    if (signedIn && !["#about", "#collections"].includes(location.hash) && loaded) { readAddress(); run(); }
     view();
   });
   // a sign-in that failed comes back as #signin-error=<why>

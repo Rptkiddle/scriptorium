@@ -119,6 +119,10 @@ docker compose run --rm cli settings set web.client_secret <secret>
 docker compose up -d --force-recreate server
 ```
 
+The page can also sign in through a public client, such as the one agent apps use: add `https://scriptorium.example.org/auth/callback` to that client's redirect URIs, set `web.client_id` to it and leave `web.client_secret` empty. The sign-in then rests on PKCE alone. The page asks the provider for the person's identifier only; it shows a name when the client's default scopes carry one.
+
+`web.callback` names another return address for the provider, for a client that knows the server under an address from which the browser is passed on to `<web.address>/auth/callback`. Leave it empty otherwise.
+
 The server must be able to reach the issuer address (it fetches `<issuer>/.well-known/openid-configuration` at the first sign-in). Signing out ends the Scriptorium session only; the Keycloak session stays, so signing in again within it asks for no password. `web.session_hours` (default 12) sets how long a sign-in lasts.
 
 ## The admin menu
