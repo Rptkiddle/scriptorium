@@ -155,6 +155,9 @@ def _copy_passages(conn: psycopg.Connection, source: sqlite3.Connection, key: st
         for idx, part, pages, text, artefact, vec in rows:
             copy.write_row((key, idx, part, pages, text, bool(artefact),
                             _vector(vec) if vec is not None else None))
+    if rows:  # made from the member's own PDF, like an upload
+        conn.execute("INSERT INTO extractions (item, source, format) VALUES (%s, 'upload', 'tei')"
+                     " ON CONFLICT DO NOTHING", (key,))
     return len(rows)
 
 

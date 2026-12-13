@@ -38,7 +38,7 @@ from scriptorium_server import __version__, db
 
 MANIFEST = "manifest.json"
 STAMP = "%Y-%m-%d-%H%M%S"
-STORES = ("pdfs", "tei")  # folders of the data folder that are copied
+STORES = ("pdfs", "tei", "sources")  # folders of the data folder that are copied
 _BLOCK = 1 << 20
 
 
@@ -208,7 +208,9 @@ def summary_line(result: dict) -> str:
     rows = sum(t["rows"] for t in result["tables"].values())
     return (f"Backup {Path(result['run']).name}: {len(result['tables'])} tables, {rows} rows;"
             f" {result['files']['pdfs']} PDFs ({result['copied']['pdfs']} new),"
-            f" {result['files']['tei']} parsed-text files ({result['copied']['tei']} new);"
+            f" {result['files']['tei']} parsed-text files ({result['copied']['tei']} new),"
+            f" {result['files'].get('sources', 0)} source texts"
+            f" ({result['copied'].get('sources', 0)} new);"
             f" {len(result['removed'])} old backup(s) removed")
 
 
@@ -304,4 +306,5 @@ def restore(conn: psycopg.Connection, run: Path, data: Path) -> dict:
         _copy_file(source, data / "pdfs" / relative)
         pdfs += 1
     tei, _ = _mirror(files_root / "tei", data / "tei")
-    return {"tables": restored, "pdfs": pdfs, "tei": tei}
+    sources, _ = _mirror(files_root / "sources", data / "sources")
+    return {"tables": restored, "pdfs": pdfs, "tei": tei, "sources": sources}

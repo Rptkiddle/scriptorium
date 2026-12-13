@@ -30,12 +30,15 @@ jobs_app = typer.Typer(no_args_is_help=True, help="Background jobs and their fai
 settings_app = typer.Typer(no_args_is_help=True, help="The server's settings.")
 passages_app = typer.Typer(no_args_is_help=True, help="The passages of extractions.")
 reproductions_app = typer.Typer(no_args_is_help=True, help="The reproductions (PDFs) held on the server.")
+extractions_app = typer.Typer(no_args_is_help=True,
+                              help="Extractions: their sources, and obtaining them at scale.")
 app.add_typer(members_app, name="members")
 app.add_typer(venues_app, name="venues")
 app.add_typer(jobs_app, name="jobs")
 app.add_typer(settings_app, name="settings")
 app.add_typer(passages_app, name="passages")
 app.add_typer(reproductions_app, name="reproductions")
+app.add_typer(extractions_app, name="extractions")
 
 ADAPTERS = subscriptions.ADAPTERS
 SCHEDULE_EVERY = 60.0  # seconds between the worker's looks at the weekly schedule
@@ -96,6 +99,22 @@ def job_handlers(current: settings.Settings) -> dict[str, jobs.Handler]:
             raise RuntimeError(f"surveillance stopped ({type(exc).__name__})") from None
         return surveillance.summary(result)
 
+    def run_acquisition(conn, job):
+        """The texts of items without extractions, from the sources the
+        setting acquisition.sources names. The settings are read when it
+        starts, so a change needs no restart."""
+        from scriptorium_server import acquisition
+
+        now = settings.load(current.path)
+        keys = now.section("sources")
+        apis.configure(str(keys["contact_email"]), str(keys["s2_api_key"]))
+        names = tuple(job.payload.get("sources") or settings.acquisition_sources(now))
+        if not names:
+            return "acquisition.sources is off: nothing asked"
+        counts = acquisition.run(conn, sources=names, retry_days=int(now["acquisition.retry_days"]),
+                                 most=int(now["acquisition.max_texts"]), data=_data(now))
+        return acquisition.summary(counts)
+
     def run_backup(conn, job):
         from scriptorium_server import backup as backups
 
@@ -105,7 +124,8 @@ def job_handlers(current: settings.Settings) -> dict[str, jobs.Handler]:
         return backups.summary_line(result)
 
     return {"extraction": run_extraction, "backfill": run_backfill,
-            "surveillance": run_surveillance, "backup": run_backup}
+            "surveillance": run_surveillance, "acquisition": run_acquisition,
+            "backup": run_backup}
 
 
 class NoKey(RuntimeError):
@@ -231,7 +251,7 @@ def worker(poll_seconds: Annotated[float, typer.Option(help="Wait between looks 
             return
         looked[0] = time.monotonic()
         if queued := schedule.due(conn, settings.load()):
-            typer.echo(f"Queued the scheduled surveillance and backup (jobs {queued}).")
+            typer.echo(f"Queued the scheduled surveillance, acquisition and backup (jobs {queued}).")
 
     def read_licences(conn, now) -> bool:
         """Items without a licence reading get one from OpenAlex, a portion
@@ -446,6 +466,90 @@ def passages_clean_stamps(
         counts = cleanup.clean_stamps(conn, _data(current) / "runs", apply, embedder,
                                       int(current["embedding.batch_size"]))
     typer.echo(cleanup.summary_line(counts, apply) + f". Report: {counts['run']}/report.md")
+
+
+# --- extractions ----------------------------------------------------------------
+
+
+@extractions_app.command("acquire")
+def extractions_acquire(
+    source: Annotated[list[str] | None, typer.Option(
+        help="pmc or s2orc; repeat for both. Default: the setting acquisition.sources.")] = None,
+    now: Annotated[bool, typer.Option(
+        help="Run here and wait; without it, the worker runs it as a job.")] = False,
+) -> None:
+    """Look for the text of items that have no extractions, at PubMed
+    Central and in Semantic Scholar's full-text dataset, as the worker does
+    after each week's surveillance."""
+    from scriptorium_server import acquisition
+    from scriptorium_server.sources import apis
+
+    current = settings.load()
+    names = tuple(source or settings.acquisition_sources(current))
+    if not names or any(n not in settings.ACQUISITION_SOURCES for n in names):
+        _fail(f"sources are {', '.join(settings.ACQUISITION_SOURCES)}; got {', '.join(names) or 'none'}")
+    with connect() as conn:
+        if not now:
+            job = jobs.enqueue(conn, "acquisition", {"sources": list(names)})
+            conn.commit()
+            typer.echo(f"Queued as job {job}.")
+            return
+        keys = current.section("sources")
+        apis.configure(str(keys["contact_email"]), str(keys["s2_api_key"]))
+        counts = acquisition.run(conn, sources=names, retry_days=int(current["acquisition.retry_days"]),
+                                 most=int(current["acquisition.max_texts"]), data=_data(current),
+                                 report=typer.echo)
+    typer.echo(acquisition.summary(counts))
+
+
+@extractions_app.command("load")
+def extractions_load(
+    folder: Annotated[Path, typer.Argument(
+        help="The folder with texts/, passages/ and vectors/, as the server sees it.")],
+    first: Annotated[int, typer.Option(help="The first part to load.")] = 0,
+    last: Annotated[int | None, typer.Option(help="The last part to load.")] = None,
+    most: Annotated[int | None, typer.Option(help="Load at most this many texts.")] = None,
+    skip_file: Annotated[Path | None, typer.Option(
+        help="A file of identifiers (one a line) whose texts are not loaded.")] = None,
+    release: Annotated[str | None, typer.Option(
+        help="The Semantic Scholar release the texts came from (2026-12-08): recorded as"
+             " processed, so the weekly acquisition asks for what came after it.")] = None,
+) -> None:
+    """Load texts that were cut into passages and embedded elsewhere. An
+    item that has extractions from a member's upload keeps them. One part
+    is one transaction; a stopped load is taken up again with --first."""
+    from scriptorium_server import acquisition
+
+    skip = frozenset(line.strip().lower() for line in skip_file.read_text().splitlines()
+                     if line.strip()) if skip_file else frozenset()
+    with connect() as conn:
+        counts = acquisition.load_prepared(conn, folder, first=first, last=last, most=most,
+                                           skip=skip, report=typer.echo)
+        if release:
+            acquisition.start_from(conn, release)
+    typer.echo(f"Loaded {counts['texts']} texts with {counts['passages']} passages from"
+               f" {counts['parts']} parts; {counts['held already']} items kept the extractions"
+               f" they had; {counts['no such item']} texts name no item; {counts['skipped']}"
+               " skipped." + (f" Semantic Scholar release recorded: {release}." if release else ""))
+
+
+@extractions_app.command("sources")
+def extractions_sources() -> None:
+    """How many items have extractions from each source and version, the
+    Semantic Scholar release read last, and the outside hosts left alone."""
+    from scriptorium_server import acquisition
+
+    with connect() as conn:
+        rows = conn.execute("SELECT source, coalesce(version, '') AS version, count(*) AS n"
+                            " FROM extractions GROUP BY 1, 2 ORDER BY 1, 2").fetchall()
+        stops = conn.execute("SELECT host, until, reason FROM host_stops WHERE until > now()"
+                             " ORDER BY host").fetchall()
+        release = acquisition.last_release(conn)
+    for r in rows:
+        typer.echo(f"{r['source']:8} {r['version'] or 'version not known':18} {r['n']}")
+    typer.echo(f"Semantic Scholar release read last: {release or 'none recorded'}")
+    for r in stops:
+        typer.echo(f"left alone: {r['host']} until {_when(r['until'])} ({r['reason']})")
 
 
 # --- members -------------------------------------------------------------------

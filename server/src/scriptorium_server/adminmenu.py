@@ -84,6 +84,10 @@ def overview(conn: psycopg.Connection, current: settings.Settings, device: str =
     venue_count = conn.execute("SELECT count(*) AS n FROM venues WHERE subscribed").fetchone()["n"]
     data = Path(str(current["data.folder"]))
     disk = shutil.disk_usage(data if data.is_dir() else "/")
+    made = {f"{r['source']} {r['version'] or 'version not known'}": r["n"] for r in conn.execute(
+        "SELECT source, version, count(*) AS n FROM extractions GROUP BY 1, 2 ORDER BY 1, 2")}
+    left_alone = {r["host"]: f"until {r['until']:%Y-%m-%d %H:%M} ({r['reason']})" for r in conn.execute(
+        "SELECT host, until, reason FROM host_stops WHERE until > now() ORDER BY host")}
     upcoming = schedule.moment(current, now, after=True)
     last = {kind: next(iter(_past_runs(current, kind, 1)), None) for kind in RUN_KINDS}
     return {
@@ -94,6 +98,8 @@ def overview(conn: psycopg.Connection, current: settings.Settings, device: str =
                        "items_waiting_for_a_vector": _capped(conn, "items", "embedding IS NULL"),
                        "passages_waiting_for_a_vector": _capped(
                            conn, "passages", "embedding IS NULL AND NOT artefact")},
+        "extractions_by_source": made,
+        "outside_hosts_left_alone": left_alone,
         "pdf_uploads": {"waiting": uploads.get("waiting", 0), "running": uploads.get("running", 0),
                         "done": uploads.get("done", 0), "failed": uploads.get("failed", 0)},
         "schedule": {"next_surveillance_and_backup":

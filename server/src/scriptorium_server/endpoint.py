@@ -72,6 +72,11 @@ search_passages and item report the extractions this member may read. When item 
 extractions "closed", extractions are held that the member may not read yet: uploading the \
 member's own PDF of that publication (pdf_upload) gives them access.
 
+Extractions are made from one copy of a work: a member's PDF, or a copy a public source \
+publishes as text. Its version is reported with each passage and on item: publishedVersion, \
+acceptedVersion (the author's manuscript after review), or submittedVersion (a preprint copy). \
+When quoting from a submittedVersion, say that the wording is the preprint's.
+
 A reply holds a limited amount of text. A longer result is cut to its first rows and says so: \
 ask for fewer fields, narrow the filters, or read on with offset where the tool has one.
 
@@ -347,8 +352,11 @@ def build(api: Callable[[], object]) -> FastMCP:
                               count: int = 10, phrase: str | None = None) -> dict:
         """What papers SAY: paragraphs of extractions nearest the query by
         meaning, within the item filters, best first. Each passage comes
-        with its text, pages, part (body, footnote, appendix) and the item it
-        is from. Only extractions the member may read are searched
+        with its text, pages, part (body, footnote, appendix), the heading
+        of its section, the item it is from, and version: the version of
+        the work the text was extracted from (publishedVersion,
+        acceptedVersion, or submittedVersion for a preprint copy, whose
+        wording can differ from the published paper; null when not known). Only extractions the member may read are searched
         (has_extractions): those of openly licensed publications, and those
         the member uploaded a PDF of.
         phrase: an exact phrase the passage must also hold."""
@@ -363,9 +371,11 @@ def build(api: Callable[[], object]) -> FastMCP:
         """One item in full, by item key or citation key: all bibliographic
         fields, abstract, creators, recorded preprints, its licence, what
         its extractions are to the member (extractions: "open", "yours", "closed"
-        when held but not readable by this member, or none held), how many
-        passages the member may read, whether its PDF is held, and which of
-        the member's collections hold it."""
+        when held but not readable by this member, or none held), the source
+        and version of the copy the extractions were made from
+        (extractions_source, extractions_version), how many passages the
+        member may read, whether its PDF is held, and which of the member's
+        collections hold it."""
         return await served(ctx, "GET", f"/v1/items/{key}")
 
     @mcp.tool

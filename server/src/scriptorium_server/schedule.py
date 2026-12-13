@@ -1,8 +1,10 @@
-"""The weekly schedule: the worker starts the surveillance and the backup itself.
+"""The weekly schedule: the worker starts the surveillance, the acquisition
+and the backup itself.
 
 The settings surveillance.day and surveillance.hour name one moment a week.
-When it has come, the worker queues a surveillance job and, behind it, a
-backup job, once: each job carries the moment it was queued for, and a
+When it has come, the worker queues a surveillance job and, behind it, an
+acquisition job (texts for the items without extractions) and a backup
+job, once: each job carries the moment it was queued for, and a
 moment that already has its job is not queued again. A worker that was
 not running at the moment queues the jobs when it starts, if no more than
 GRACE has passed; a moment missed by more waits for the next week.
@@ -16,7 +18,8 @@ from scriptorium_server import jobs
 from scriptorium_server.settings import DAYS, Settings
 
 GRACE = datetime.timedelta(hours=12)
-KINDS = ("surveillance", "backup")  # queued in this order, so the backup holds the surveillance
+# queued in this order, so the backup holds what the two before it brought in
+KINDS = ("surveillance", "acquisition", "backup")
 
 
 def moment(current: Settings, now: datetime.datetime, *, after: bool = False
@@ -48,8 +51,8 @@ def waiting(conn: psycopg.Connection, current: Settings,
 
 def due(conn: psycopg.Connection, current: Settings,
         now: datetime.datetime | None = None) -> list[int]:
-    """Queue the week's surveillance and backup when their moment has come and
-    they are not queued yet; returns the new jobs' ids."""
+    """Queue the week's surveillance, acquisition and backup when their moment
+    has come and they are not queued yet; returns the new jobs' ids."""
     at = waiting(conn, current, now)
     ids = [] if at is None else [
         jobs.enqueue(conn, kind, {"scheduled": at.isoformat(timespec="minutes")})

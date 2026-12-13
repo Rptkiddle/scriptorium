@@ -78,6 +78,20 @@ def policy(current: "Settings") -> Policy:
                   str(current["extractions.access"]), str(current["reproductions.access"]))
 
 
+ACQUISITION_SOURCES = ("pmc", "s2orc")
+
+
+def _acquisition_sources(value) -> bool:
+    names = [n.strip() for n in str(value).split(",")]
+    return names == ["off"] or (bool(names) and all(n in ACQUISITION_SOURCES for n in names))
+
+
+def acquisition_sources(current) -> tuple[str, ...]:
+    """The sources the setting acquisition.sources names; none for `off`."""
+    names = [n.strip() for n in str(current["acquisition.sources"]).split(",")]
+    return () if names == ["off"] else tuple(n for n in ACQUISITION_SOURCES if n in names)
+
+
 def _between(low: int, high: int) -> Callable[[int], bool]:
     return lambda value: low <= value <= high
 
@@ -126,6 +140,19 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("surveillance.parallel", 8,
             "How many requests a surveillance run sends to the source at once.", _between(1, 16),
             "a whole number from 1 to 16", effect=NEXT_RUN),
+    Setting("acquisition.sources", "pmc,s2orc",
+            "The sources the worker asks, after each week's surveillance, for the text of"
+            " items that have no extractions: pmc (PubMed Central's open-data bucket),"
+            " s2orc (Semantic Scholar's full-text dataset; needs sources.s2_api_key)."
+            " Names separated by commas; `off` asks none.", _acquisition_sources,
+            "pmc, s2orc, both separated by a comma, or off", effect=NEXT_RUN),
+    Setting("acquisition.retry_days", 30,
+            "An item whose text a source did not hold is looked for there again after this"
+            " many days.", _between(1, 3650), "a whole number from 1 to 3650", effect=NEXT_RUN),
+    Setting("acquisition.max_texts", 50000,
+            "The most texts one run fetches from PubMed Central; the next run takes up what"
+            " was left.", _between(1, 10_000_000), "a whole number from 1 to 10000000",
+            effect=NEXT_RUN),
     Setting("login.issuer", "",
             "Address of the OpenID Connect provider members log in at, e.g."
             " https://auth.example.org/realms/lab. Anyone the provider lets log in becomes"
@@ -244,7 +271,9 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("sources.openalex_api_key", "",
             "OpenAlex API key, for surveilling journals (OpenAlex charges per request"
             " beyond a small free daily allowance).", secret=True),
-    Setting("sources.s2_api_key", "", "Semantic Scholar API key (abstracts).", secret=True),
+    Setting("sources.s2_api_key", "",
+            "Semantic Scholar API key: for abstracts, and for the one request a week that"
+            " lists the full-text dataset's changes (acquisition).", secret=True),
     Setting("sources.elsevier_api_key", "", "Elsevier API key for Scopus (abstracts).",
             secret=True),
     Setting("sources.elsevier_insttoken", "",

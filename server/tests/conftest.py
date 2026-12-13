@@ -15,6 +15,18 @@ def no_real_grobid(monkeypatch):
     monkeypatch.setattr(grobid, "default_session", refuse)
 
 
+@pytest.fixture(autouse=True)
+def unpaced_hosts(monkeypatch):
+    """Tests do not wait between requests, and start with no host stopped."""
+    from scriptorium_server.sources import hosts
+
+    monkeypatch.setattr(hosts, "DEFAULT_PACE", 0.0)
+    monkeypatch.setattr(hosts, "PACES", {})
+    hosts.reset()
+    yield
+    hosts.reset()
+
+
 # -- the test database ---------------------------------------------------------
 #
 # Tests that use the database take the `db` fixture: a connection to the
