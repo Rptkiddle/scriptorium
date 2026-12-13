@@ -180,7 +180,7 @@ def test_a_closed_full_text_is_read_only_by_the_member_who_uploaded_it(world):
     pdf_upload(world.ada, pdf_bytes(), identifier="10.1000/abc")
     world.work()
     assert world.ada.post("/v1/search/passages", json=SEARCH).json()["passages"]
-    assert world.grace.post("/v1/search/passages", json=SEARCH).json() == {"passages": []}
+    assert world.grace.post("/v1/search/passages", json=SEARCH).json()["passages"] == []
     mine = world.ada.get(f"/v1/items/{world.key}").json()
     assert mine["extractions"] == "yours" and mine["has_extractions"] is True and mine["passages"] > 0
     theirs = world.grace.get(f"/v1/items/{world.key}").json()
@@ -208,7 +208,7 @@ def test_an_open_licence_opens_a_full_text_to_every_member(world):
     assert seen["extractions"] == "open" and seen["licence"] == "cc-by-nc-nd" and seen["passages"] > 0
     assert world.grace.get(f"/v1/reproductions/{world.key}").status_code == 200
     open_licence(world, "other-oa")  # names no licence: closed
-    assert world.grace.post("/v1/search/passages", json=SEARCH).json() == {"passages": []}
+    assert world.grace.post("/v1/search/passages", json=SEARCH).json()["passages"] == []
     assert world.grace.get(f"/v1/reproductions/{world.key}").status_code == 403
 
 

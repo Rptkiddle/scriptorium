@@ -284,7 +284,7 @@ def test_search_passages_skips_artefacts_and_names_the_item(world):
     assert found[0]["title"] == "Echo chambers in online news" and found[0]["authors"] == ["A. van Aalst"]
     none = world.client.post("/v1/search/passages", json={
         "query": "news", "filters": {"item_keys": [world.keys[1]]}})
-    assert none.json() == {"passages": []}
+    assert none.json()["passages"] == [] and none.json()["note"].startswith("Nothing to search")
     phrase = world.client.post("/v1/search/passages", json={"query": "news", "phrase": "like-minded news"})
     assert [p["passage"] for p in phrase.json()["passages"]] == [0]
 

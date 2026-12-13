@@ -28,6 +28,7 @@ from scriptorium_server import collections as member_collections
 from scriptorium_server.reproduction_store import ReproductionStore
 from scriptorium_server.embedding import Embedder
 from scriptorium_server import access
+from scriptorium_server import filters as filters_schema
 from scriptorium_server import settings as settings_module
 from scriptorium_server.settings import Settings
 
@@ -38,28 +39,10 @@ class _Body(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class Filters(_Body):
-    authors: list[str] | None = Field(None, description="Any of these authors; any spelling of a surname.")
-    authors_all: list[str] | None = Field(None, description="All of these authors together.")
-    years: list[int] | None = None
-    year_from: int | None = None
-    year_to: int | None = None
-    venues: list[str] | None = Field(None, description="Venue names as `facets` gives them.")
-    publishers: list[str] | None = None
+class Filters(filters_schema.Filters):
+    """The filters of filters.py, and one the tools do not name: the
+    venue's category, which says what an item's type says."""
     categories: list[str] | None = None
-    types: list[str] | None = Field(None, description="journalArticle, conferencePaper, preprint, ...")
-    has_extractions: bool | None = None
-    added_since: str | None = Field(None, description="YYYY-MM-DD.")
-    provenance: list[str] | None = Field(None, description="surveillance (taken from a subscribed venue) or user_activity (brought in by a member's lookup, import or upload).")
-    item_keys: list[str] | None = Field(None, description="Only these items (a set sent back).")
-    collections: list[str] | None = Field(
-        None, description="Only items in any of these collections of the member (number or name).")
-    text: str | None = Field(
-        None, description='Words the item must hold, matched as whole words in any case:'
-                          ' "a phrase" in quotes, `or` between alternatives, -word to exclude.')
-    text_in: str | None = Field(
-        None, description="Where the words of `text` are looked for: all (title, abstract,"
-                          " authors, venue; the default), title, abstract, authors or venue.")
 
 
 class LookupBody(_Body):

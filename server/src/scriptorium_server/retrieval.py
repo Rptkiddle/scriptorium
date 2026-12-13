@@ -265,6 +265,7 @@ def search_passages(conn: psycopg.Connection, embedder: Embedder, query: str,
     if not (query or "").strip():
         raise BadRequest("a search needs a query")
     condition, values = where(filters)
+    among, among_values = condition, list(values)  # the items searched, before the phrase
     keyword, keyword_values = _phrase(phrase, "p.tsv")
     vector = vector_literal(embedder.embed_query(query, "passages"))
     condition += keyword + f" AND p.embedding IS NOT NULL AND {access.READABLE}"
@@ -283,6 +284,16 @@ def search_passages(conn: psycopg.Connection, embedder: Embedder, query: str,
         sql = (f"SELECT {columns}, p.embedding <=> %s::halfvec AS distance {source}"
                f" WHERE {condition} ORDER BY distance LIMIT %s")
         rows = conn.execute(sql, [vector, *values, count]).fetchall()
+    if not rows:  # say why, so that "nothing to search" is not read as "nothing relevant"
+        readable = conn.execute(
+            f"SELECT EXISTS (SELECT 1 FROM items i WHERE {among} AND {access.READABLE}) AS any",
+            among_values).fetchone()["any"]
+        return {"passages": [], "note": (
+            "No paragraph matched the query" + (" and the phrase" if keyword else "") + "."
+            if readable else
+            "Nothing to search: none of the items these filters select has extractions that"
+            " this user may read. Call item on an item to see whether Scriptorium holds its"
+            " extractions (closed) or holds none.")}
     versions = {v["item"]: v["version"] for v in conn.execute(
         "SELECT item, version FROM extractions WHERE item = ANY(%s)",
         (list({r["item"] for r in rows}),)).fetchall()} if rows else {}
@@ -350,6 +361,8 @@ def lookup(conn: psycopg.Connection, inputs: list[str], member: int | None = Non
                         result["note"] = f"not held, and not added: {exc}"
                     else:
                         result.update(found=True, items=[_brief(conn, key, member)])
+                        if created:  # not held before this lookup
+                            result["added"] = True
                         result["note"] = ("added to the collection from the registry" if created
                                           else "held as another version of this publication")
         results.append(result)
