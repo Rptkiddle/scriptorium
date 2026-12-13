@@ -172,3 +172,25 @@ def test_without_a_provider_the_page_says_sign_in_is_not_set_up(db, empty_schema
                      settings.load(tmp_path / "none.toml"))
     reply = TestClient(app, follow_redirects=False).get("/auth/login")
     assert "not set up" in error_of(reply)
+
+
+def test_the_provider_is_given_the_callback_setting_when_one_is_set(db, empty_schema, tmp_path,
+                                                                    monkeypatch):
+    from scriptorium_server import oidc
+    monkeypatch.setattr(oidc.Provider, "config", lambda self: {
+        "authorization_endpoint": "https://login.example.org/auth"})
+    path = tmp_path / "s.toml"
+    for name, value in (("web.address", "https://scr.example.org"), ("login.issuer", ISSUER),
+                        ("web.client_id", "scriptorium-mcp")):
+        settings.set_value(name, value, path)
+
+    def sent_back_to():
+        app = create_app(lambda: database.connect(*empty_schema), FakeEmbedder(), settings.load(path))
+        start = TestClient(app, follow_redirects=False).get("/auth/login")
+        query = parse_qs(urlsplit(start.headers["location"]).query)
+        assert query["client_id"] == ["scriptorium-mcp"] and query["scope"] == ["openid"]
+        return query["redirect_uri"][0]
+
+    assert sent_back_to() == "https://scr.example.org/auth/callback"
+    settings.set_value("web.callback", "http://127.0.0.1:8914/callback", path)
+    assert sent_back_to() == "http://127.0.0.1:8914/callback"

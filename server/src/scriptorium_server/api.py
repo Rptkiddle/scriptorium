@@ -282,7 +282,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         if login.issuer not in providers:
             providers[login.issuer] = oidc.Provider(
                 login.issuer, str(settings["web.client_id"]), str(settings["web.client_secret"]),
-                f"{address}/auth/callback")
+                str(settings["web.callback"]) or f"{address}/auth/callback")
         return providers[login.issuer]
 
     def signin_failed(message: str) -> RedirectResponse:

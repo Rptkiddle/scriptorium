@@ -256,11 +256,19 @@ SETTINGS: tuple[Setting, ...] = (
             lambda v: v == "" or v.startswith(("https://", "http://")),
             "empty, or an address starting with https://", host=True),
     Setting("web.client_id", "",
-            "The web page's client at the login provider (login.issuer): a confidential"
-            " client with the standard flow, apart from the client's public one."
+            "The web page's client at the login provider (login.issuer), with the standard"
+            " flow: a confidential client of its own, or a public one."
             " Empty: the web page cannot sign anyone in.", host=True),
     Setting("web.client_secret", "",
-            "That client's secret.", secret=True),
+            "That client's secret. Empty for a public client, which signs in with PKCE alone.",
+            secret=True),
+    Setting("web.callback", "",
+            "The address the sign-in provider sends the browser back to, when it is not"
+            " <web.address>/auth/callback: an address the provider already knows for the"
+            " client, from which the browser is passed on to <web.address>/auth/callback."
+            " Empty: <web.address>/auth/callback.",
+            lambda v: v == "" or v.startswith(("https://", "http://")),
+            "empty, or an address starting with https:// or http://", host=True),
     Setting("web.session_hours", 12,
             "How long a sign-in to the web page lasts, in hours.", _between(1, 720),
             "a whole number from 1 to 720", effect=AT_ONCE),

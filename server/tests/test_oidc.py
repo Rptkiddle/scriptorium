@@ -68,7 +68,7 @@ def test_login_url_asks_for_a_code_with_pkce():
     assert f"{parts.scheme}://{parts.netloc}{parts.path}" == f"{ISSUER}/auth"
     assert query == {"response_type": "code", "client_id": "scriptorium-web",
                      "redirect_uri": "https://scr.example.org/auth/callback",
-                     "scope": "openid profile email", "state": "S", "nonce": "N",
+                     "scope": "openid", "state": "S", "nonce": "N",
                      "code_challenge": "C", "code_challenge_method": "S256"}
 
 

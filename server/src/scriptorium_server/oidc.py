@@ -1,9 +1,9 @@
 """Signing in to the web page through the lab's OIDC provider (Keycloak).
 
-The server is a confidential client using the authorization-code flow
-with PKCE: the browser is sent to the provider's login page, comes back to
-/auth/callback with a code, and the server exchanges the code, with its
-client secret, for the person's ID token. The browser never holds a token;
+The server uses the authorization-code flow with PKCE: the browser is sent
+to the provider's login page, comes back to /auth/callback with a code, and
+the server exchanges the code, with its client secret when the client has
+one, for the person's ID token. The browser never holds a token;
 it gets a session cookie (web.py).
 
 The ID token comes straight from the provider's token endpoint over TLS,
@@ -20,7 +20,9 @@ from urllib.parse import urlencode
 
 import requests
 
-SCOPE = "openid profile email"
+# The person's identifier only. A provider adds a name when the client's default
+# scopes carry one; the page then shows it (web.shown_name).
+SCOPE = "openid"
 
 
 class SignInFailed(Exception):
