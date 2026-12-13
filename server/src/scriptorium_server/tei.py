@@ -13,64 +13,33 @@ contents, formulas, references, acknowledgements, funding and data
 statements. Excluded text is not lost: the paper's whole TEI is kept
 (TeiStore), so passages can be cut again later without GROBID.
 
-Size bounds, per part and in reading order: a block under MIN_WORDS words
-is joined to the front of the next block of that part (a fragment such as
-"where" left around an equation, a heading read as a paragraph); a short
-block left at the end of a part joins the passage before it; a block over
-MAX_WORDS is cut between sentences into the fewest, roughly equal pieces.
-Every word of the three parts ends up in exactly one passage. A single
-"sentence" over MAX_WORDS (a table or number column GROBID read without
-sentence breaks) is cut at word boundaries the same way.
-
-Artefacts: a passage whose share of common function words ("the", "of",
-"and", and their German, French, Spanish, Italian and Dutch equivalents)
-is below PROSE_MIN is marked `artefact`: a table, a matrix, axis labels,
-code or a formula rather than prose. It is stored and shown like any
-passage but gets no vector, so passage search never returns it. Prose
-scores about 0.35; tables and the like score near 0.
-
-A passage has two texts: `text`, stored and shown, the paper's words as
-GROBID read them; and `embed_text`, the same without citation and
-footnote markers, from which its vector is made (names and years say
-nothing about what a paragraph means).
-
-Publishers' download stamps ("Downloaded from ... by ... on <date>",
-stamps.py) are cut out of both texts once a passage is formed, and a
-passage left empty is dropped; whether a passage is an artefact is judged
-on what remains.
+How the blocks become passages (size bounds, artefacts, the two texts of
+a passage, download stamps) is the same for every format: passages.py.
 """
 
 import gzip
 import json
-import math
 import os
 import re
 import threading
 from collections.abc import Iterator
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from scriptorium_server.stamps import strip_stamps
+from scriptorium_server.passages import (  # noqa: F401 — names other modules take from here
+    MAX_WORDS,
+    MIN_WORDS,
+    PROSE_MIN,
+    EmptyBody,
+    Passage,
+    cut,
+    prose_share,
+)
+from scriptorium_server.passages import Sentence as _Sentence
+from scriptorium_server.passages import clean as _clean
 
 T = "{http://www.tei-c.org/ns/1.0}"
-MIN_WORDS = 20
-MAX_WORDS = 300
-PROSE_MIN = 0.10
-
-FUNCTION_WORDS = frozenset("""
-the of and to in a is that for on with as by are be this we it from or at an
-which was not their they these have has more can than its our were been
-between also such how other but one into there when both may
-der die das und ist zu den mit von im nicht ein eine sich auf für dass es
-auch wie
-le la les et des est un une du que dans pour pas qui sur au par ce
-el los las y en que un una por con para es del se lo
-il di che non per una sono della gli nel alla anche
-de het een en van is dat niet op zijn met voor ook
-""".split())  # noqa: SIM905 — one language per line reads better
-_STRIP = ".,;:()[]\"'«»“”‘’"
 
 # GROBID's request for every PDF: page positions on paragraphs and
 # sentences, sentence marks, no outside lookups (consolidation off). This
@@ -85,31 +54,6 @@ GROBID_REQUEST = "processFulltextDocument;" + ";".join(f"{k}={v}" for k, v in GR
 # GROBID sometimes writes its own placeholder ("foot_0") where a footnote
 # marker should be; it is not the paper's text.
 _FOOT_PLACEHOLDER = re.compile(r"foot_\d+")
-
-
-class EmptyBody(ValueError):
-    """The TEI holds no body text (e.g. a scan GROBID could not read, or a
-    one-page abstract whose text GROBID reads as the abstract)."""
-
-
-@dataclass
-class Passage:
-    text: str        # the paper's words, as stored and shown
-    embed_text: str  # text without citation and footnote markers
-    pages: str       # "3" or "3-5"; "" when GROBID gave no positions
-    part: str        # "body" | "footnote" | "appendix"
-    artefact: bool = False  # not prose (PROSE_MIN): stored, not embedded
-
-
-@dataclass
-class _Sentence:
-    text: str
-    embed: str
-    pages: set[int]
-
-    @property
-    def words(self) -> int:
-        return len(self.text.split())
 
 
 def _pages(el: ET.Element) -> set[int]:
@@ -134,10 +78,6 @@ def _texts(el: ET.Element) -> tuple[str, str]:
         stored.append(child.tail or "")
         embed.append(child.tail or "")
     return "".join(stored), "".join(embed)
-
-
-def _clean(s: str) -> str:
-    return " ".join(s.split())
 
 
 def _sentences(block: ET.Element) -> list[_Sentence]:
@@ -188,81 +128,10 @@ def blocks(tei: ET.Element) -> list[tuple[str, list[_Sentence]]]:
     return [(part, ss) for part, ss in found if ss]
 
 
-def prose_share(text: str) -> float:
-    """The share of a text's words that are common function words."""
-    words = text.split()
-    return sum(w.lower().strip(_STRIP) in FUNCTION_WORDS for w in words) / len(words) if words else 0.0
-
-
-def _word_pieces(s: _Sentence) -> list[_Sentence]:
-    """A sentence over MAX_WORDS cut at word boundaries into the fewest
-    roughly equal pieces; the embed text is cut into as many pieces."""
-    if s.words <= MAX_WORDS:
-        return [s]
-    n = math.ceil(s.words / MAX_WORDS)
-
-    def cut(text: str) -> list[str]:
-        words = text.split()
-        size = math.ceil(len(words) / n)
-        return [" ".join(words[i:i + size]) for i in range(0, size * n, size)]
-
-    return [_Sentence(t, e, set(s.pages)) for t, e in zip(cut(s.text), cut(s.embed), strict=True)]
-
-
-def _split(ss: list[_Sentence]) -> list[list[_Sentence]]:
-    """Cut a run of sentences into the fewest pieces of at most MAX_WORDS
-    words, cutting between sentences and keeping the pieces about equal
-    (a sentence over MAX_WORDS is first cut at word boundaries)."""
-    ss = [piece for s in ss for piece in _word_pieces(s)]
-    total = sum(s.words for s in ss)
-    n = math.ceil(total / MAX_WORDS)
-    target = total / n
-    pieces: list[list[_Sentence]] = []
-    cur: list[_Sentence] = []
-    for s in ss:
-        size = sum(x.words for x in cur)
-        if cur and (size + s.words > MAX_WORDS or (size >= target and len(pieces) < n - 1)):
-            pieces.append(cur)
-            cur = []
-        cur.append(s)
-    return [*pieces, cur]
-
-
-def _passage(ss: list[_Sentence], part: str) -> Passage:
-    pages = set().union(*(s.pages for s in ss))
-    span = "" if not pages else (str(min(pages)) if min(pages) == max(pages)
-                                 else f"{min(pages)}-{max(pages)}")
-    text = strip_stamps(" ".join(s.text for s in ss))
-    return Passage(text=text, embed_text=strip_stamps(_clean(" ".join(s.embed for s in ss))),
-                   pages=span, part=part, artefact=prose_share(text) < PROSE_MIN)
-
-
 def passages(tei_xml: bytes) -> list[Passage]:
-    """The paper's passages, by the rules in this module's docstring.
-    Raises EmptyBody when the TEI holds no body text."""
-    found = blocks(ET.fromstring(tei_xml))
-    if not any(part == "body" for part, _ in found):
-        raise EmptyBody("GROBID found no body text")
-    out: list[Passage] = []
-    for part in ("body", "footnote", "appendix"):
-        runs: list[list[_Sentence]] = []
-        pending: list[_Sentence] = []
-        for p, ss in found:
-            if p != part:
-                continue
-            ss = pending + ss
-            if sum(s.words for s in ss) < MIN_WORDS:
-                pending = ss
-                continue
-            pending = []
-            runs += _split(ss) if sum(s.words for s in ss) > MAX_WORDS else [ss]
-        if pending:  # a short block left at the end joins the passage before it
-            if runs:
-                runs[-1] = runs[-1] + pending
-            else:
-                runs.append(pending)
-        out += [p for p in (_passage(r, part) for r in runs) if p.text]
-    return out
+    """The paper's passages (passages.cut over this TEI's blocks). Raises
+    EmptyBody when the TEI holds no body text."""
+    return cut(blocks(ET.fromstring(tei_xml)))
 
 
 class TeiStore:
