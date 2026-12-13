@@ -57,8 +57,8 @@ HOW THE TOOLS FIT TOGETHER
 - Find items with search_items (semantic search), list_items (filters only) or lookup (a DOI, \
 arXiv ID or exact title). Then read one with item, or search the paragraphs inside items with \
 search_passages.
-- lookup adds an item that the collection does not hold. bibtex_import and pdf_upload also \
-contribute to the collection.
+- lookup adds an item that Scriptorium does not hold. bibtex_import and pdf_upload also \
+contribute to Scriptorium.
 - The collection tools keep items in the user's own named lists. bibtex and export take \
 references out for the user's manuscript or reference manager.
 - The item keys that one tool returns are the inputs of the others.
@@ -302,8 +302,8 @@ def build(api: Callable[[], object]) -> FastMCP:
                     " citation_key, type, title, authors, year, venue, doi, has_extractions."
                     " Add abstract to judge relevance without opening each item.")]
     CollectionInput = Annotated[str, Field(
-        description="One of the user's collections: its number, or the name of an active"
-                    " collection.")]
+        description="One of the user's collections: its number (as text, for example \"1\"), or"
+                    " the name of an active collection.")]
     KeysInput = Annotated[list[str], Field(description="Item keys or citation keys.")]
     ConfirmInput = Annotated[bool, Field(
         description="Leave false first: the call then returns a preview and changes nothing."
@@ -321,16 +321,17 @@ def build(api: Callable[[], object]) -> FastMCP:
             description="DOIs, arXiv IDs, links to either, or exact titles; one or several.")],
         ctx: Context,
     ) -> dict:
-        """Check whether the collection holds specific items, and add the ones it does not.
-        - If the server holds the item, it returns the item. For a preprint's identifier it
+        """Check whether Scriptorium holds specific items, and add the ones it does not.
+        - If Scriptorium holds the item, it returns the item. For a preprint's identifier it
           returns the published version when it holds one.
-        - If the server does not hold the item, it fetches the record from the registry,
+        - If Scriptorium does not hold the item, it fetches the record from the registry,
           checks it and adds the item. It refuses types this server does not admit and says
           so in the result's note.
         - Use this to add an item you found elsewhere. An added item is kept, and every user
           can find it from then on.
-        The reply has one result per input, with found, items and, where needed, a note.
-        added: true in a result means the server did not hold the item before this call."""
+        The reply has one result per input, with found, items and, where needed, a note. A
+        result also has added: true when Scriptorium did not hold the item before this call;
+        otherwise that field is absent."""
         return await served(ctx, "POST", "/v1/lookup", {"inputs": inputs}, long_list="results")
 
     @mcp.tool(title="List items by filters", annotations=READS)
@@ -365,7 +366,7 @@ def build(api: Callable[[], object]) -> FastMCP:
         phrase: Annotated[str | None, Field(
             description="An exact phrase that the title or abstract must also contain.")] = None,
     ) -> dict:
-        """Find items based on semantic search over title + abstract embeddings. The server
+        """Find items based on semantic search over title + abstract embeddings. Scriptorium
         compares the meaning of the query with each item's title and abstract embedding and
         returns the most similar items first, each with a similarity score.
         Usually, searching involves first finding items and then, if necessary, finding
@@ -386,20 +387,24 @@ def build(api: Callable[[], object]) -> FastMCP:
         phrase: Annotated[str | None, Field(
             description="An exact phrase that the paragraph must also contain.")] = None,
     ) -> dict:
-        """Find paragraphs within items based on full-text semantic search. The server
-        compares the meaning of the query with passages (paragraphs of a publication's text)
-        and returns the closest passages first. It searches only the extractions this user
-        has permissions to read. Each passage has its text, a score, its part (body, footnote
-        or appendix), its pages and section heading when the server knows them, the item it
-        belongs to with that item's type, and the version of the work it was extracted from.
-        - Not every item has extractions. An empty result comes with a note that says whether
-          nothing matched or there was nothing to search.
+        """Find paragraphs within items based on full-text semantic search. Scriptorium
+        compares the meaning of the query with the paragraphs of each item's full text and
+        returns the closest paragraphs first, in the reply's passages list. It searches only
+        the extractions this user may read. Each paragraph has its text, a
+        score, its part (body, footnote or appendix), its pages and section heading when
+        Scriptorium knows them, the item it belongs to with that item's type, and the
+        version of the publication it was extracted from.
+        - Not every item has extractions. An empty result comes with a note that says
+          whether nothing matched or there was nothing to search.
         - To search the paragraphs of particular items, give their keys in the item_keys
           filter.
         - version is publishedVersion, acceptedVersion (the author's manuscript after peer
           review), submittedVersion (a manuscript before peer review, such as a preprint
           copy) or null (not known). When you quote a paragraph whose version is not
           publishedVersion, state the version, because the published wording may differ.
+        - pages are those of the file the text was extracted from and can differ from the
+          published page numbers. Formulas and tables are not reliably preserved in
+          extractions, so do not quote a formula as exact.
         After a search, tell the user the query and the filters you used."""
         return await served(ctx, "POST", "/v1/search/passages", {
             "query": query, "filters": chosen(filters), "count": count, "phrase": phrase},
@@ -417,14 +422,16 @@ def build(api: Callable[[], object]) -> FastMCP:
         - licence: the item's licence;
         - extractions: open or yours (this user may read them), closed (Scriptorium holds
           them but this user does not have access yet) or null (Scriptorium holds none);
-        - extractions_source and extractions_version: the copy the extractions were made
-          from (publishedVersion, acceptedVersion, submittedVersion or null);
+        - extractions_source: where the extractions came from (upload: a user's PDF; pmc or
+          s2orc: a public source of full text);
+        - extractions_version: the version of the publication they were made from
+          (publishedVersion, acceptedVersion, submittedVersion, or null when not known);
         - passages: how many paragraphs this user may read;
-        - reproduction_held: whether the server holds a reproduction;
+        - reproduction_held: whether Scriptorium holds a reproduction;
         - the user's collections that contain the item.
         Access: the administrator sets whether extractions are open to every user or closed.
-        Closed extractions are available when the item's licence is one the server counts as
-        open, or to a user who has demonstrated that they possess the publication. If
+        Closed extractions are available when the item's licence is one this server counts
+        as open, or to a user who has demonstrated that they possess the publication. If
         extractions is closed, tell the user, and explain that uploading their own copy of
         the publication (pdf_upload) gives them access."""
         return await served(ctx, "GET", f"/v1/items/{key}")
@@ -443,7 +450,7 @@ def build(api: Callable[[], object]) -> FastMCP:
     ) -> dict:
         """List the values a filter accepts, each with the number of items that have it, most
         frequent first. Use it to find the exact name of a venue or publisher before you
-        filter by one, and to see how many items of each type or year the collection holds."""
+        filter by one, and to see how many items of each type or year Scriptorium holds."""
         return await served(ctx, "POST", "/v1/facets", {
             "field": field, "filters": chosen(filters), "contains": contains, "count": count},
             long_list="values", advice=NARROW)
@@ -456,17 +463,18 @@ def build(api: Callable[[], object]) -> FastMCP:
         abstracts: Annotated[bool, Field(description="true to include abstracts.")] = False,
     ) -> dict:
         """Get BibLaTeX or BibTeX entries for items, for the user's manuscript or reference
-        manager. The reply has the text, the number of entries and any keys the server does
+        manager. The reply has the text, the number of entries and any keys Scriptorium does
         not hold. For a whole collection as a file, use export."""
         return await served(ctx, "POST", "/v1/bibtex", {
             "keys": keys, "format": format, "abstracts": abstracts})
 
-    @mcp.tool(title="Server status and collection size", annotations=READS)
+    @mcp.tool(title="Server status and number of items", annotations=READS)
     async def status(ctx: Context) -> dict:
-        """Check that the server responds and see what it holds. The reply has the number of
-        items, the number of each type (by_type) and the number with extractions; whether the
-        server accepts users' PDFs (pdf_upload) and gives out reproductions (pdf_download,
-        i.e., allows PDF downloads); and whether this user is an administrator."""
+        """Check that Scriptorium responds and see what it holds. The reply has the number of
+        items, the number of each type (by_type) and the number with extractions; whether
+        this server accepts users' PDFs (pdf_upload) and gives out reproductions
+        (pdf_download, i.e., allows PDF downloads); and whether this user is an
+        administrator."""
         return await served(ctx, "GET", "/v1/health")
 
     @mcp.tool(title="See what happened to uploaded PDFs", annotations=READS)
@@ -477,7 +485,7 @@ def build(api: Callable[[], object]) -> FastMCP:
             description="How many uploads to skip, to continue the list.")] = 0,
     ) -> dict:
         """See what happened to the PDFs this user uploaded, newest first. Each upload is
-        waiting, processing, stored, already held (the server had a copy first), rejected
+        waiting, processing, stored, already held (Scriptorium had a copy first), rejected
         (with the reason, for example that the PDF is not the publication named) or failed
         (an administrator can run it again)."""
         return await served(ctx, "GET", "/v1/pdf_uploads", params={
@@ -494,7 +502,7 @@ def build(api: Callable[[], object]) -> FastMCP:
             description="An active collection of the user, by number or name, to put the found"
                         " items in. A new name creates a collection.")] = None,
     ) -> dict:
-        """Add a collection of items from a user's .bib file. The server looks up each entry
+        """Add the items of a user's .bib file to Scriptorium. Scriptorium looks up each entry
         by its DOI or arXiv ID. If it does not hold the publication, it fetches the record
         from the registry, checks it and adds the item. It lists entries without a DOI or
         arXiv ID and does not add them. Send a long file in parts; the reply tells you when
@@ -509,19 +517,19 @@ def build(api: Callable[[], object]) -> FastMCP:
         ctx: Context,
         files: Annotated[int, Field(description="How many PDFs the address accepts.")] = 20,
     ) -> dict:
-        """Get an address for sending the user's PDFs to the server, to add full-text for
+        """Get an address for sending the user's PDFs to Scriptorium, to add full text for
         items. Use this only when the user asks. The reply says for how many minutes the
         address works.
         Send each PDF yourself, one request per file, with the PDF as the request body. For
         example:
-        curl -sS -X POST -H "Content-Type: application/pdf" --data-binary @paper.pdf "ADDRESS"
-        If you know the paper's DOI or arXiv ID, add ?identifier=<DOI or arXiv ID> to the
-        address. Otherwise the server reads the identifier from the PDF's first page.
-        The server accepts a PDF only if it is the publication it was sent for. If the item
-        has no extractions, the server makes them from the PDF. The upload also demonstrates
-        that the user possesses the publication, which gives the user access to that item's
-        closed extractions. Whether the server keeps the PDF itself is the administrator's
-        setting.
+        curl -sS -X POST -H "Content-Type: application/pdf" --data-binary @file.pdf "ADDRESS"
+        If you know the item's DOI or arXiv ID, add ?identifier=<DOI or arXiv ID> to the
+        address. Otherwise Scriptorium reads the identifier from the PDF's first page.
+        Scriptorium accepts a PDF only if it is the publication it was sent for. If the item
+        has no extractions, Scriptorium makes them from the PDF. The upload also
+        demonstrates that the user possesses the publication, which gives the user access to
+        that item's closed extractions. Whether this server keeps the PDF as a reproduction
+        is the administrator's setting.
         Each reply names the upload. Use pdf_upload_progress to see what happened to it. If
         you cannot send files from where the user's PDFs are, tell the user."""
         reply = await served(ctx, "POST", "/v1/upload/link", {"files": files})
@@ -611,16 +619,16 @@ def build(api: Callable[[], object]) -> FastMCP:
     async def collection_add(
         collection: Annotated[str, Field(
             description="An active collection of the user, by number or name. If the user has"
-                        " no collection with that name, the server creates one.")],
+                        " no collection with that name, Scriptorium creates one.")],
         ctx: Context,
         keys: Annotated[list[str] | None, Field(
             description="Item keys or citation keys to add.")] = None,
         from_collection: Annotated[str | None, Field(
-            description="Another of the user's collections; the server adds all its"
+            description="Another of the user's collections; Scriptorium adds all its"
                         " items.")] = None,
     ) -> dict:
         """Put items in one of the user's active collections, so the user can find them
-        again. This is how a user labels items. The server skips items the collection
+        again. This is how a user labels items. Scriptorium skips items the collection
         already contains."""
         return await in_batches(ctx, "add", keys or [], {
             "collection": str(collection), "from_collection": from_collection})
@@ -675,13 +683,13 @@ def build(api: Callable[[], object]) -> FastMCP:
     @mcp.tool(title="Admin: the state of the server", annotations=READS)
     async def admin_overview(ctx: Context) -> dict:
         """ADMIN. See the state of the server on one page. Start here. The reply has: the
-        size of the collection and what is waiting for a vector; extractions by source and
-        version; outside hosts the server has stopped asking after they refused; PDF uploads
-        waiting and failed; the next scheduled runs and the result of the last ones; members
-        and requests; disk space; settings that differ from their defaults; and the latest
-        admin changes.
-        The admin tools are for the administrators of a server. Deny non-admin users any
-        information about them."""
+        number of items and what is waiting for a vector; extractions by source and version;
+        outside hosts the server has stopped asking after they refused; PDF uploads waiting
+        and failed; the next scheduled runs and the result of the last ones; members and
+        requests; disk space; settings that differ from their defaults; and the latest
+        changes made by administrators.
+        The admin_ tools are for the administrators of a server. Deny users who are not
+        administrators any information about them."""
         return await served(ctx, "GET", "/v1/admin/overview")
 
     @mcp.tool(title="Admin: read or change settings", annotations=ADMIN)
@@ -716,9 +724,9 @@ def build(api: Callable[[], object]) -> FastMCP:
                         " person.")] = None,
         confirm: ConfirmInput = False,
     ) -> dict:
-        """ADMIN. List the server's members (its users) or revoke one. The server names a
-        member by the login's identifier for that person. A person becomes a member by
-        logging in."""
+        """ADMIN. List the server's members or revoke one. A member is the server's record of a
+        user. The server names a member by the login's identifier for that person. A person
+        becomes a member by logging in."""
         return await served(ctx, "POST", "/v1/admin/members", {
             "action": action, "name": name, "confirm": confirm or None})
 

@@ -82,7 +82,7 @@ def identify(conn: psycopg.Connection, request: Request, login: member_login.Log
         raise Refused(401, f"login not accepted: {exc}") from exc
     member = members.for_login(conn, login.issuer, claims["sub"])
     if member["revoked_at"]:
-        raise Refused(403, "this member has been revoked by the server's admins")
+        raise Refused(403, "this user's access has been revoked by the server's administrators")
     return {**member, "client": claims.get("azp")}
 
 
@@ -107,7 +107,7 @@ def handle(connect: Connect, request: Request, name: str, inputs: dict,
                 "SELECT count(*) AS n FROM usage_log WHERE member = %s"
                 " AND at > now() - interval '1 minute'", (member_id,)).fetchone()["n"]
             if recent >= per_minute:
-                raise Refused(429, f"rate limit: a member may send at most {per_minute} requests"
+                raise Refused(429, f"rate limit: a user may send at most {per_minute} requests"
                                    " a minute (the server's rate per member); wait and try again")
             if not notice_free and not notice.accepted(conn, member_id):
                 raise Refused(428, notice.REQUIRED)

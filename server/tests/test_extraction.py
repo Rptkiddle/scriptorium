@@ -182,7 +182,7 @@ def test_a_donated_pdf_becomes_passages_and_one_stripped_file(db, ctx, pdf_uploa
     pdf = pdf_upload()
     context = ctx()
     summary = process(db, job({"file": str(pdf), "item": key}), context)
-    assert "passages from the donated PDF" in summary
+    assert "paragraphs from the uploaded PDF" in summary
     rows = db.execute("SELECT idx, part, embedding IS NOT NULL AS has_vector, artefact"
                       " FROM passages WHERE item = %s ORDER BY idx", (key,)).fetchall()
     assert rows and all(r["has_vector"] or r["artefact"] for r in rows)
@@ -514,4 +514,4 @@ def test_a_pdf_over_the_page_limit_is_not_read_and_its_publication_is_still_adde
         process(db, job({"file": str(other)}), context)
     assert grobid.calls == []
     short = pdf_upload("short.pdf")
-    assert "passages" in process(db, job({"file": str(short), "identifier": "10.1000/abc"}), context)
+    assert "paragraphs" in process(db, job({"file": str(short), "identifier": "10.1000/abc"}), context)

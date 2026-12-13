@@ -604,7 +604,7 @@
         "type": "null"
        }
       ],
-      "description": "Items added to the collection on or after this date (YYYY-MM-DD).",
+      "description": "Items added to Scriptorium on or after this date (YYYY-MM-DD).",
       "title": "Added Since"
      },
      "authors": {
@@ -619,7 +619,7 @@
         "type": "null"
        }
       ],
-      "description": "Items by any of these authors. Matching is by surname only, so authors who share a surname are not told apart: check the returned author names.",
+      "description": "Items by any of these authors. Any spelling of a name works. Matching is by surname only, so authors who share a surname are not told apart: check the returned author names, or add the text filter with a first name and text_in authors.",
       "title": "Authors"
      },
      "authors_all": {
@@ -675,7 +675,7 @@
         "type": "null"
        }
       ],
-      "description": "true: only items whose extractions (paragraphs of full text) this user may read. false: only items without them.",
+      "description": "true: only items whose extractions (paragraphs of full text) this user may read. false: only items without extractions this user may read, whether Scriptorium holds none or they are closed to this user; item shows which.",
       "title": "Has Extractions"
      },
      "item_keys": {
@@ -705,7 +705,7 @@
         "type": "null"
        }
       ],
-      "description": "How an item entered the collection: surveillance (added by Scriptorium) or user_activity (contributed by user of Scriptorium).",
+      "description": "How an item entered Scriptorium: surveillance (added by Scriptorium) or user_activity (contributed by a user of Scriptorium).",
       "title": "Provenance"
      },
      "publishers": {
@@ -759,7 +759,7 @@
         "type": "null"
        }
       ],
-      "description": "Items of any of these types. The primary types are journalArticle (a peer-reviewed article published in a journal), conferencePaper (a peer-reviewed publication in conference proceedings) and preprint (a manuscript posted on a preprint server; it has not been peer reviewed). There are also several other kinds of publication: facets (field type) lists the types this collection holds.",
+      "description": "Items of any of these types. The primary types are journalArticle (an article published in a journal, usually peer reviewed), conferencePaper (a publication in conference proceedings, usually peer reviewed) and preprint (a manuscript posted on a preprint server; it has not been peer reviewed). Scriptorium may hold other types; facets (field type) lists the types it holds.",
       "title": "Types"
      },
      "venues": {

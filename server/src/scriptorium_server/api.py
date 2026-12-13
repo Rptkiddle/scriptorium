@@ -577,10 +577,10 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
         lasts half an hour."""
         def run(conn, member):
             if not switched_on("reproductions.upload"):
-                raise auth.Refused(403, "this server does not accept donated PDFs at present")
+                raise auth.Refused(403, "this server does not accept PDFs at present")
             left = uploads_left(conn, member["id"])
             if left <= 0:
-                raise auth.Refused(429, f"a member may upload at most {limit('uploads_per_day')}"
+                raise auth.Refused(429, f"a user may upload at most {limit('uploads_per_day')}"
                                         " PDFs a day; try again tomorrow")
             files_ = min(body.files, left)
             token = links.make(conn, "upload", member["id"], {}, UPLOAD_MINUTES, files_)
@@ -624,7 +624,7 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
 
         def run(conn, member):
             if not switched_on("reproductions.upload"):
-                raise auth.Refused(403, "this server does not accept donated PDFs at present")
+                raise auth.Refused(403, "this server does not accept PDFs at present")
             try:
                 return reproductions.receive(conn, body, member["id"], data / "holding", identifier, item)
             except ValueError as exc:
@@ -694,12 +694,12 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
 
         def run(conn, member):
             if not accepted:
-                raise auth.Refused(403, "this server does not accept donated PDFs at present")
+                raise auth.Refused(403, "this server does not accept PDFs at present")
             if too_big:
                 raise auth.Refused(413, f"the PDF is larger than {upload_bytes // 1048576} MB,"
                                         " the largest a member may donate")
             if uploads_left(conn, member["id"]) <= 0:
-                raise auth.Refused(429, f"a member may upload at most {limit('uploads_per_day')}"
+                raise auth.Refused(429, f"a user may upload at most {limit('uploads_per_day')}"
                                         " PDFs a day; try again tomorrow")
             try:
                 return reproductions.receive(conn, body, member["id"], data / "holding", identifier, item)

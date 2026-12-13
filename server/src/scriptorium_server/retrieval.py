@@ -363,7 +363,7 @@ def lookup(conn: psycopg.Connection, inputs: list[str], member: int | None = Non
                         result.update(found=True, items=[_brief(conn, key, member)])
                         if created:  # not held before this lookup
                             result["added"] = True
-                        result["note"] = ("added to the collection from the registry" if created
+                        result["note"] = ("added to Scriptorium from the registry" if created
                                           else "held as another version of this publication")
         results.append(result)
     return {"results": results}

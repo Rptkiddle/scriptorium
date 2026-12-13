@@ -16,9 +16,10 @@ class Filters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     authors: list[str] | None = Field(
-        None, description="Items by any of these authors. Matching is by surname only, so"
-                          " authors who share a surname are not told apart: check the returned"
-                          " author names.")
+        None, description="Items by any of these authors. Any spelling of a name works. Matching is"
+                          " by surname only, so authors who share a surname are not told apart:"
+                          " check the returned author names, or add the text filter with a first"
+                          " name and text_in authors.")
     authors_all: list[str] | None = Field(
         None, description="Items by all of these authors together (co-authored items)."
                           " Matching is by surname only.")
@@ -34,19 +35,21 @@ class Filters(BaseModel):
                           " find it with facets (field publisher) first.")
     types: list[str] | None = Field(
         None, description="Items of any of these types. The primary types are journalArticle"
-                          " (a peer-reviewed article published in a journal), conferencePaper"
-                          " (a peer-reviewed publication in conference proceedings) and preprint"
-                          " (a manuscript posted on a preprint server; it has not been peer"
-                          " reviewed). There are also several other kinds of publication: facets"
-                          " (field type) lists the types this collection holds.")
+                          " (an article published in a journal, usually peer reviewed),"
+                          " conferencePaper (a publication in conference proceedings, usually"
+                          " peer reviewed) and preprint (a manuscript posted on a preprint"
+                          " server; it has not been peer reviewed). Scriptorium may hold other"
+                          " types; facets (field type) lists the types it holds.")
     has_extractions: bool | None = Field(
         None, description="true: only items whose extractions (paragraphs of full text) this"
-                          " user may read. false: only items without them.")
+                          " user may read. false: only items without extractions this user may"
+                          " read, whether Scriptorium holds none or they are closed to this"
+                          " user; item shows which.")
     added_since: str | None = Field(
-        None, description="Items added to the collection on or after this date (YYYY-MM-DD).")
+        None, description="Items added to Scriptorium on or after this date (YYYY-MM-DD).")
     provenance: list[str] | None = Field(
-        None, description="How an item entered the collection: surveillance (added by"
-                          " Scriptorium) or user_activity (contributed by user of Scriptorium).")
+        None, description="How an item entered Scriptorium: surveillance (added by"
+                          " Scriptorium) or user_activity (contributed by a user of Scriptorium).")
     collections: list[str] | None = Field(
         None, description="Only items in any of these collections of the user (by number or"
                           " name).")

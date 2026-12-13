@@ -236,7 +236,7 @@ def _resolve(conn: psycopg.Connection, identifier: str, member: int | None,
     if key := items.holder(conn, [f"{kind}:{value}"]):
         return key
     if registry is None:
-        raise Rejected(f"{identifier} is not in the collection")
+        raise Rejected(f"Scriptorium does not hold {identifier}")
     try:
         known = registry(kind, value)  # RegistryUnavailable: the job can run again
     except items.NotAdmitted as exc:
@@ -342,7 +342,7 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
     tei_xml = None
     if key := job.payload.get("item"):
         if items.get(conn, key) is None:
-            raise Rejected(f"there is no item {key} in the collection")
+            raise Rejected(f"Scriptorium holds no item {key}")
         _check_pages(path, ctx.max_pages)
     elif identifier := job.payload.get("identifier"):
         key = _resolve(conn, identifier, job.member, ctx.registry)
@@ -389,5 +389,5 @@ def _process(conn: psycopg.Connection, job, ctx: Context, path: Path) -> str:
     conn.commit()
     if ctx.embedder is not None:  # the passages, and the item when the upload admitted it
         embed_pending(conn, ctx.embedder, ctx.batch_size)
-    return (f"stored: {key}, {len(found)} passages from the donated PDF"
+    return (f"stored: {key}, {len(found)} paragraphs from the uploaded PDF"
             + ("" if keep else "; the PDF itself is not kept"))

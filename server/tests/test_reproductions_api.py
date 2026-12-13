@@ -264,7 +264,7 @@ def test_a_failed_donation_tells_the_member_plainly(world):
 def test_pdf_upload_can_be_switched_off_and_on_while_the_server_runs(world):
     settings.set_value("reproductions.upload", "off", world.settings_path)
     refused = pdf_upload(world.ada, pdf_bytes(), identifier="10.1000/abc")
-    assert refused.status_code == 403 and "does not accept donated PDFs" in refused.json()["error"]
+    assert refused.status_code == 403 and "does not accept PDFs" in refused.json()["error"]
     assert world.db.execute("SELECT count(*) AS n FROM jobs").fetchone()["n"] == 0
     assert world.ada.get("/v1/health").json()["pdf_upload"] is False
     settings.set_value("reproductions.upload", "on", world.settings_path)

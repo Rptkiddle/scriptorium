@@ -306,7 +306,7 @@ def test_lookup_finds_by_identifier_and_title(world):
 
 def test_lookup_of_unknown_doi_admits_it_once(world):
     first = world.client.post("/v1/lookup", json={"inputs": ["10.9000/NEW"]}).json()["results"][0]
-    assert first["found"] and first["note"] == "added to the collection from the registry"
+    assert first["found"] and first["note"] == "added to Scriptorium from the registry"
     row = world.db.execute("SELECT key, provenance_kind, provenance_member FROM items"
                            " WHERE doi = '10.9000/new'").fetchone()
     assert first["items"][0]["key"] == row["key"] and row["provenance_kind"] == "user_activity"
