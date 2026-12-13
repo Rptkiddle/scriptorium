@@ -6,13 +6,15 @@
 <title>Scriptorium</title>
 <style>
   :root {
-    --bg: #fbfaf7; --surface: #ffffff; --text: #1f1d1a; --muted: #6b665e;
-    --line: #e4e0d8; --accent: #7a3e1d; --accent-text: #ffffff; --error: #a32020;
+    /* the colours of the banner: parchment, ink, ultramarine, gold, vermilion */
+    --bg: #fbf7ee; --surface: #fffdf8; --text: #2b1d14; --muted: #6b5f52;
+    --line: #e6dcc8; --accent: #22357a; --accent-text: #ffffff; --error: #b8321f;
+    --highlight: #d4a62a; --ultramarine: #22357a; --ink: #2b1d14;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #161513; --surface: #1f1d1a; --text: #ece8e1; --muted: #a39d93;
-      --line: #34312c; --accent: #e0a074; --accent-text: #161513; --error: #f08080;
+      --bg: #161513; --surface: #1f1d1a; --text: #f4ead5; --muted: #a39d93;
+      --line: #34312c; --accent: #a9b8f0; --accent-text: #161513; --error: #f08a78;
     }
   }
   * { box-sizing: border-box; }
@@ -24,6 +26,11 @@
   #about { max-width: 46rem; }  /* the page is as wide as the dashboard; the text keeps a readable line length */
   h1 { font: 600 2rem/1.2 Georgia, "Times New Roman", serif; margin: 0; }
   h1 a { color: inherit; text-decoration: none; }
+  h1 a:hover { text-decoration: none; }
+  h1 .initial {
+    display: inline-block; background: var(--ultramarine); color: var(--highlight);
+    padding: 0 .3em; margin-right: .08em; border-radius: 4px;
+  }
   h2 { font-size: 1.1rem; margin: 1.75rem 0 .5rem; }
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
@@ -35,7 +42,7 @@
   .menu { display: flex; gap: 1rem; }
   .menu a { color: var(--muted); font-size: .95rem; padding: .2rem 0; border-bottom: 2px solid transparent; }
   .menu a:hover { color: var(--text); text-decoration: none; }
-  .menu a[aria-current="page"] { color: var(--text); border-bottom-color: var(--accent); }
+  .menu a[aria-current="page"] { color: var(--text); border-bottom-color: var(--highlight); }
   .menu a[aria-disabled="true"] { opacity: .45; cursor: default; }
   .menu a[aria-disabled="true"]:hover { color: var(--muted); }
   .session { display: flex; align-items: center; gap: 1rem; }
@@ -105,7 +112,7 @@
   .picker-toggle::after { content: "▾"; color: var(--muted); font-size: .8rem; }
   .picker-toggle[aria-expanded="true"] { border-color: var(--accent); }
   .picker-toggle .badge {
-    background: var(--accent); color: var(--accent-text); border-radius: 999px;
+    background: var(--highlight); color: var(--ink); border-radius: 999px;
     padding: 0 .45rem; font-size: .8rem; font-variant-numeric: tabular-nums;
   }
   .picker-panel {
@@ -161,7 +168,7 @@
 <main>
   <header class="top">
     <div class="brand">
-      <h1><a href="#about" id="home">Scriptorium</a></h1>
+      <h1><a href="#about" id="home" aria-label="Scriptorium"><span class="initial">S</span>criptorium</a></h1>
       <nav class="menu" aria-label="Pages">
         <a href="#about" id="dashboard-link" aria-disabled="true" title="Sign in to search">Search</a>
         <a href="#about" id="collections-link" aria-disabled="true" title="Sign in to see your collections">Collections</a>
