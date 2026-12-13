@@ -186,7 +186,7 @@ class AdminVenuesBody(_Body):
 
 class AdminRunsBody(_Body):
     action: str = Field("list", description="list or start.")
-    kind: str | None = Field(None, description="surveillance or backup.")
+    kind: str | None = Field(None, description="surveillance, acquisition or backup.")
     dry_run: bool = Field(False, description="start: a surveillance run that writes nothing.")
     count: int = Field(10, ge=1)
     confirm: bool = False

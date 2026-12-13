@@ -153,7 +153,7 @@ def test_an_app_without_a_dialog_gets_a_personal_link_for_the_member(world):
     with pytest.raises(ToolError) as refused:
         as_member(world, "ada", run)
     message = str(refused.value)
-    assert "only the member can accept" in message and f"{ADDRESS}/notice/" in message
+    assert "only the user can accept" in message and f"{ADDRESS}/notice/" in message
     link = message.split(f"{ADDRESS}", 1)[1].split()[0]
     assert TestClient(world.app).post(link).status_code == 200  # the member, in a browser
     assert as_member(world, "ada", run) == {"total": 3, "items": []}

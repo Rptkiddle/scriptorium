@@ -22,7 +22,7 @@ from psycopg.types.json import Jsonb
 from scriptorium_server import __version__, jobs, members, schedule, settings, venues
 from scriptorium_server import backup as backups
 
-RUN_KINDS = ("surveillance", "backup")
+RUN_KINDS = ("surveillance", "acquisition", "backup")
 COUNT_UP_TO = 100_000  # counts of what waits for a vector stop here
 CONFIRM = "Nothing was changed. Show this to the admin; on their yes, send the same request with confirm=true."
 
@@ -104,7 +104,8 @@ def overview(conn: psycopg.Connection, current: settings.Settings, device: str =
                         "done": uploads.get("done", 0), "failed": uploads.get("failed", 0)},
         "schedule": {"next_surveillance_and_backup":
                          upcoming.isoformat(timespec="minutes") if upcoming else "switched off",
-                     "last_surveillance": last["surveillance"], "last_backup": last["backup"],
+                     "last_surveillance": last["surveillance"],
+                     "last_acquisition": last["acquisition"], "last_backup": last["backup"],
                      "queued_or_running": _open_runs(conn)},
         "members": {**people, "active_last_7_days": use["members"]},
         "requests": {"last_24_hours": use["day"], "last_7_days": use["week"]},
@@ -319,7 +320,7 @@ def runs_request(conn: psycopg.Connection, member: dict, current: settings.Setti
     and the next scheduled moment. start: queue a surveillance run (surveillance,
     optionally as a dry run) or a backup for the worker to run now."""
     if kind is not None and kind not in RUN_KINDS:
-        raise Invalid("kind must be surveillance or backup")
+        raise Invalid("kind must be surveillance, acquisition or backup")
     if action == "list":
         upcoming = schedule.moment(current, now or datetime.datetime.now(), after=True)
         return {"next_scheduled_surveillance_and_backup":
@@ -330,7 +331,7 @@ def runs_request(conn: psycopg.Connection, member: dict, current: settings.Setti
     if action != "start":
         raise Invalid("action must be list or start")
     if kind is None:
-        raise Invalid("start needs kind: surveillance or backup")
+        raise Invalid("start needs kind: surveillance, acquisition or backup")
     if dry_run and kind != "surveillance":
         raise Invalid("only a surveillance run can be a dry run")
     if any(r["kind"] == kind for r in _open_runs(conn)):
@@ -341,6 +342,10 @@ def runs_request(conn: psycopg.Connection, member: dict, current: settings.Setti
                                 + (" and counts what it would admit; nothing is written"
                                    if dry_run else " and admits the new ones")
                                 + f"; cost limit ${current['surveillance.max_cost']}",
+                "acquisition": "the worker looks for the text of items without extractions at"
+                               f" the sources the setting acquisition.sources names (now:"
+                               f" {current['acquisition.sources']}), at most"
+                               f" {current['acquisition.max_texts']} texts from PubMed Central",
                 "backup": "the worker writes a backup of the database, the PDFs and the parsed"
                           f" texts, and removes backups older than {current['backup.days_kept']}"
                           " days"}[kind]

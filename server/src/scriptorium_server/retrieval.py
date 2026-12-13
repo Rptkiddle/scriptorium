@@ -271,7 +271,7 @@ def search_passages(conn: psycopg.Connection, embedder: Embedder, query: str,
     access.as_reader(conn, member)
     values += keyword_values
     columns = ("p.item, p.idx, p.part, p.pages, p.section, p.text, i.citation_key, i.title,"
-               " i.year, i.creators")
+               " i.year, i.creators, i.type")
     source = "FROM passages p JOIN items i ON i.key = p.item"
     if (filters or {}).get("item_keys"):
         sql = (f"WITH chosen AS MATERIALIZED (SELECT {columns}, p.embedding {source}"
@@ -291,7 +291,7 @@ def search_passages(conn: psycopg.Connection, embedder: Embedder, query: str,
         "section": r["section"], "version": versions.get(r["item"]),
         "text": r["text"], "score": round(1 - r["distance"], 4),
         "citation_key": r["citation_key"], "title": r["title"], "year": r["year"],
-        "authors": author_names(r["creators"])} for r in rows]}
+        "type": r["type"], "authors": author_names(r["creators"])} for r in rows]}
 
 
 # --- lookup --------------------------------------------------------------------
@@ -437,7 +437,19 @@ def bibtex(conn: psycopg.Connection, keys: list[str], fmt: str = "biblatex",
             "missing": [k for k in keys if k not in by_key]}
 
 
+_SIZE: dict = {"at": 0.0, "value": None}
+SIZE_KEPT = 600.0  # seconds a count of the collection is reused
+
+
 def collection_size(conn: psycopg.Connection) -> dict:
-    row = conn.execute("SELECT count(*) AS items, count(*) FILTER (WHERE has_extractions)"
-                       " AS extractions FROM items").fetchone()
-    return dict(row)
+    """The number of items, of each kind and with extractions. Counting
+    reads every item, so a count is reused for SIZE_KEPT seconds."""
+    import time
+
+    if _SIZE["value"] is None or time.monotonic() - _SIZE["at"] > SIZE_KEPT:
+        rows = conn.execute("SELECT type, count(*) AS n, count(*) FILTER (WHERE has_extractions)"
+                            " AS e FROM items GROUP BY type ORDER BY n DESC").fetchall()
+        _SIZE.update(at=time.monotonic(), value={
+            "items": sum(r["n"] for r in rows), "extractions": sum(r["e"] for r in rows),
+            "by_type": {r["type"]: r["n"] for r in rows}})
+    return dict(_SIZE["value"])

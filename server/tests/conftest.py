@@ -22,6 +22,9 @@ def unpaced_hosts(monkeypatch):
 
     monkeypatch.setattr(hosts, "DEFAULT_PACE", 0.0)
     monkeypatch.setattr(hosts, "PACES", {})
+    from scriptorium_server import retrieval
+
+    monkeypatch.setattr(retrieval, "SIZE_KEPT", -1.0)  # the collection is counted afresh
     hosts.reset()
     yield
     hosts.reset()

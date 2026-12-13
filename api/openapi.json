@@ -112,7 +112,7 @@
         "type": "null"
        }
       ],
-      "description": "surveillance or backup.",
+      "description": "surveillance, acquisition or backup.",
       "title": "Kind"
      }
     },

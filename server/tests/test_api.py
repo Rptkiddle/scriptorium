@@ -101,7 +101,8 @@ def test_nothing_is_served_without_a_login(world):
     reply = world.client.get("/v1/health")
     assert reply.json() == {"status": "ok", "server": "0.1.0", "api": 1,
                             "pdf_download": True, "pdf_upload": True,
-                            "admin": False, "items": 5, "extractions": 1}
+                            "admin": False, "items": 5, "extractions": 1,
+                            "by_type": {"journalArticle": 4, "conferencePaper": 1}}
     assert [r["request"] for r in log(world)][-1] == "health"
 
 
