@@ -39,6 +39,11 @@ from scriptorium_server.filters import Filters
 
 PATH = "/mcp"
 METADATA_PATH = "/.well-known/oauth-protected-resource"
+# The scopes an agent app asks the provider for. Named in the 401 challenge and
+# the public document, so that the app does not guess: a provider such as
+# Keycloak refuses the whole login when a scope it asks for is not one of the
+# client's (invalid_scope), and also when it asks for none.
+SCOPES = ("openid", "offline_access")
 REPLY_CHARS = 24_000      # the most text one reply holds; a longer result is cut to its first rows
 COLLECTION_BATCH = 500    # item keys one request carries to a collection
 
@@ -138,7 +143,8 @@ class Gate:
         status, message = problem
         body = json.dumps({"error": message}).encode()
         address = self.public_address() or f"{scope.get('scheme', 'https')}://{headers.get('host', '')}"
-        challenge = f'Bearer resource_metadata="{address}{METADATA_PATH}{PATH}"'
+        challenge = (f'Bearer resource_metadata="{address}{METADATA_PATH}{PATH}", '
+                     f'scope="{" ".join(SCOPES)}"')
         await send({"type": "http.response.start", "status": status, "headers": [
             (b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()),
             (b"www-authenticate", challenge.encode()), (b"cache-control", b"no-store")]})
@@ -150,6 +156,7 @@ def resource_metadata(login: member_login.Login, public_address: str) -> dict:
     (OAuth 2.0 Protected Resource Metadata, RFC 9728)."""
     return {"resource": f"{public_address}{PATH}",
             "authorization_servers": [login.issuer] if login.issuer else [],
+            "scopes_supported": list(SCOPES),
             "bearer_methods_supported": ["header"],
             "resource_name": "Scriptorium"}
 

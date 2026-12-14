@@ -78,7 +78,7 @@ At the provider, create one public client for the members' agent apps:
 | Flows | The standard flow (authorization code) only |
 | Valid redirect URIs | One per agent app, exact: for Claude Code `http://localhost:<port>/callback` and `http://127.0.0.1:<port>/callback` on a port of your choice; for an app that logs in from its provider's servers, the callback address that app documents |
 | Audience | A mapper that adds an audience of your choice (e.g. `scriptorium-api`) to the access token, so that a token issued for another application is not accepted here |
-| Scopes | `offline_access` as an optional scope; no name or email scopes are needed |
+| Scopes | `offline_access` as an optional scope; no name or email scopes are needed. The server tells agent apps to ask for `openid offline_access` and nothing else: Keycloak refuses a login that asks for a scope the client does not have |
 
 Then tell the server, on the host:
 

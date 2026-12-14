@@ -77,12 +77,13 @@ def test_without_a_login_the_app_is_told_where_members_log_in(world):
         reply = anyone.post("/mcp", json={}, headers=headers)
         assert reply.status_code == 401
         assert reply.headers["www-authenticate"] == (
-            f'Bearer resource_metadata="{ADDRESS}/.well-known/oauth-protected-resource/mcp"')
+            f'Bearer resource_metadata="{ADDRESS}/.well-known/oauth-protected-resource/mcp", '
+            'scope="openid offline_access"')
     for path in ("/.well-known/oauth-protected-resource/mcp",
                  "/.well-known/oauth-protected-resource"):
         assert anyone.get(path).json() == {
             "resource": f"{ADDRESS}/mcp", "authorization_servers": [logins.ISSUER],
-            "bearer_methods_supported": ["header"], "resource_name": "Scriptorium"}
+            "scopes_supported": ["openid", "offline_access"], "bearer_methods_supported": ["header"], "resource_name": "Scriptorium"}
     assert log(world) == []
 
 
