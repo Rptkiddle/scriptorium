@@ -110,3 +110,69 @@ def test_the_admitted_types_are_the_callers_to_name():
     with pytest.raises(crossref.NotAdmitted):  # a type with no item type is never admissible
         fetch("doi", "10.1000/x.1", Session(body={"message": {**WORK, "type": "component"}}),
               admitted=("component",))
+
+
+WJDS = {"data": {"attributes": {
+    "titles": [{"title": "Communicative Feedback Loops in the Digital Society"}],
+    "publicationYear": 2024, "publisher": {"name": "Weizenbaum Institute"},
+    "dates": [{"date": "2024-05-27", "dateType": "Issued"}],
+    "types": {"resourceTypeGeneral": "JournalArticle"},
+    "creators": [{"name": "Trilling, Damian", "givenName": "Damian", "familyName": "Trilling"}],
+    "descriptions": [{"descriptionType": "Abstract", "description": "A feedback-loop\nperspective."}],
+    "container": {"type": "Series", "identifier": "2748-5625", "identifierType": "ISSN",
+                  "title": "Weizenbaum Journal of the Digital Society", "volume": "4",
+                  "issue": "2"}}}}
+
+
+class TwoRegistries:
+    """Crossref does not know the DOI; DataCite answers with `body`."""
+
+    def __init__(self, body):
+        self.body, self.urls = body, []
+
+    def request(self, method, url, **kwargs):
+        self.urls.append(url)
+        response = requests.Response()
+        at_datacite = "datacite" in url and self.body is not None
+        response.status_code = 200 if at_datacite else 404
+        response.json = lambda: self.body if at_datacite else {}
+        return response
+
+
+def test_a_doi_crossref_does_not_know_is_asked_of_datacite():
+    session = TwoRegistries(WJDS)
+    record, relation = fetch("doi", "10.34669/WI.WJDS/4.2.4", session)
+    assert session.urls == ["https://api.crossref.org/works/10.34669/wi.wjds/4.2.4",
+                            "https://api.datacite.org/dois/10.34669/wi.wjds/4.2.4"]
+    assert relation is None
+    assert record["itemType"] == "journalArticle"
+    assert (record["source"], record["sourceType"]) == ("DataCite", "JournalArticle")
+    assert record["title"] == "Communicative Feedback Loops in the Digital Society"
+    assert record["creators"] == [{"creatorType": "author", "firstName": "Damian",
+                                   "lastName": "Trilling"}]
+    assert (record["date"], record["DOI"], record["volume"], record["issue"], record["ISSN"]) == (
+        "2024-05-27", "10.34669/wi.wjds/4.2.4", "4", "2", "2748-5625")
+    assert record["publicationTitle"] == "Weizenbaum Journal of the Digital Society"
+    assert record["abstractNote"] == "A feedback-loop perspective."
+
+
+def test_a_doi_no_registry_knows_gives_none():
+    assert fetch("doi", "10.9999/none", TwoRegistries(None)) is None
+
+
+@pytest.mark.parametrize("general", ["Dataset", "Software", "Text", None])
+def test_a_datacite_type_that_is_not_a_publication_type_is_refused_and_named(general):
+    body = {"data": {"attributes": {"titles": [{"title": "A Thing"}],
+                                    "types": {"resourceTypeGeneral": general}}}}
+    with pytest.raises(crossref.NotAdmitted, match=f"DataCite type {general or 'not given'}"):
+        fetch("doi", "10.5281/zenodo.1", TwoRegistries(body))
+
+
+def test_a_datacite_record_follows_the_admitted_types():
+    with pytest.raises(crossref.NotAdmitted):
+        fetch("doi", "10.34669/WI.WJDS/4.2.4", TwoRegistries(WJDS), admitted=("report",))
+    body = {"data": {"attributes": {"titles": [{"title": "A Book"}],
+                                    "types": {"resourceTypeGeneral": "Book"}}}}
+    with pytest.raises(crossref.NotAdmitted):
+        fetch("doi", "10.5281/zenodo.2", TwoRegistries(body),
+              admitted=crossref.DEFAULT_ADMITTED)

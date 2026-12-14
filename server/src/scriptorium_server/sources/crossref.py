@@ -2,9 +2,11 @@
 form the rest of the server uses (Zotero's field names).
 
 fetch() is what a lookup of an identifier not held calls: a DOI is asked of
-Crossref; an arXiv ID of DataCite, where arXiv registers its DOIs. The
-record a registry returns is the verification: an identifier that does not
-resolve there is not admitted.
+Crossref, and of DataCite when Crossref does not know it (some journals,
+institutes and repositories register their DOIs there); an arXiv ID is asked
+of DataCite, where arXiv registers its DOIs. The record a registry returns
+is the verification: an identifier that does not resolve there is not
+admitted.
 """
 
 import re
@@ -55,6 +57,24 @@ ADMISSIBLE = tuple(_ITEM_TYPES)  # the Crossref types the setting collection.adm
 # preprints, reports, dissertations, peer reviews and standards.
 DEFAULT_ADMITTED = ("journal-article", "proceedings-article", "posted-content", "report",
                     "report-component", "dissertation", "peer-review", "standard")
+
+
+# DataCite's general resource type -> the Crossref type it counts as, so that
+# one setting (collection.admitted_types) decides for both registries. A
+# general type that is not named here (Dataset, Software, Text, ...) is never
+# admitted. DataCite's own type name is kept with the item (its sourceType).
+_DATACITE_TYPES = {
+    "JournalArticle": "journal-article",
+    "ConferencePaper": "proceedings-article",
+    "Preprint": "posted-content",
+    "Report": "report",
+    "Dissertation": "dissertation",
+    "PeerReview": "peer-review",
+    "Standard": "standard",
+    "BookChapter": "book-chapter",
+    "Book": "book",
+}
+_DATE = re.compile(r"\d{4}(-\d{2}){0,2}$")
 
 
 class NotAdmitted(ValueError):
@@ -164,8 +184,7 @@ def crossref_record_to_item(record: dict | None, fallback: dict) -> dict:
     return item
 
 
-def datacite_arxiv_to_item(arxiv_id: str, attributes: dict) -> dict:
-    """An arXiv preprint's DataCite record as a preprint item."""
+def _datacite_creators(attributes: dict) -> list[dict]:
     creators = []
     for c in attributes.get("creators") or []:
         if c.get("familyName"):
@@ -173,8 +192,51 @@ def datacite_arxiv_to_item(arxiv_id: str, attributes: dict) -> dict:
                              "lastName": c["familyName"]})
         elif c.get("name"):
             creators.append({"creatorType": "author", "name": c["name"]})
+    return creators
+
+
+def _datacite_abstract(attributes: dict) -> str:
     abstract = next((d.get("description", "") for d in attributes.get("descriptions") or []
                      if d.get("descriptionType") == "Abstract"), "")
+    return " ".join(_clean(abstract).split())
+
+
+def datacite_record_to_item(doi: str, attributes: dict) -> dict:
+    """A DataCite record of a DOI as an item of the type its general
+    resource type counts as. The caller has checked that the type is one
+    of _DATACITE_TYPES."""
+    general = (attributes.get("types") or {}).get("resourceTypeGeneral")
+    container = attributes.get("container") or {}
+    issued = next((str(d.get("date", "")) for d in attributes.get("dates") or []
+                   if d.get("dateType") == "Issued"), "")
+    year = attributes.get("publicationYear")
+    publisher = attributes.get("publisher") or ""
+    if isinstance(publisher, dict):
+        publisher = publisher.get("name", "")
+    first, last = container.get("firstPage", ""), container.get("lastPage", "")
+    work = {
+        "type": _DATACITE_TYPES[general],
+        "title": [((attributes.get("titles") or [{}])[0]).get("title", "")],
+        "DOI": doi,
+        "container-title": [container["title"]] if container.get("title") else [],
+        "volume": container.get("volume", ""),
+        "issue": container.get("issue", ""),
+        "page": f"{first}-{last}" if first and last else first,
+        "ISSN": ([container["identifier"]] if container.get("identifierType") == "ISSN"
+                 and container.get("identifier") else []),
+        "publisher": publisher,
+    }
+    item = crossref_record_to_item(work, {"doi": doi})
+    item |= {"creators": _datacite_creators(attributes),
+             "abstractNote": _datacite_abstract(attributes),
+             "date": issued if _DATE.match(issued) else (str(year) if year else ""),
+             "source": "DataCite", "sourceType": general}
+    return item
+
+
+def datacite_arxiv_to_item(arxiv_id: str, attributes: dict) -> dict:
+    """An arXiv preprint's DataCite record as a preprint item."""
+    creators = _datacite_creators(attributes)
     year = attributes.get("publicationYear")
     return {
         "itemType": "preprint",
@@ -183,7 +245,7 @@ def datacite_arxiv_to_item(arxiv_id: str, attributes: dict) -> dict:
                                        .get("resourceTypeGeneral")) else {}),
         "title": _clean(((attributes.get("titles") or [{}])[0]).get("title", "")),
         "creators": creators,
-        "abstractNote": " ".join(_clean(abstract).split()),
+        "abstractNote": _datacite_abstract(attributes),
         "date": str(year) if year else "",
         "repository": "arXiv",
         "archiveID": f"arXiv:{arxiv_id}",
@@ -195,10 +257,12 @@ def datacite_arxiv_to_item(arxiv_id: str, attributes: dict) -> dict:
 def fetch(kind: str, value: str, session: requests.Session | None = None,
           admitted=None) -> tuple[dict, dict | None] | None:
     """(record, relation links) for a DOI ("doi") or arXiv ID ("arxiv"), or
-    None when the registry does not know it. `admitted` names the Crossref
+    None when no registry knows it. A DOI is asked of Crossref and, when
+    Crossref does not know it, of DataCite. `admitted` names the Crossref
     types the collection admits (the setting collection.admitted_types;
     default: every admissible type); NotAdmitted for a publication of any
-    other type, an arXiv preprint counting as posted-content.
+    other type, an arXiv preprint counting as posted-content and a DataCite
+    record as the Crossref type its general resource type stands for.
     RegistryUnavailable when the registry cannot be reached."""
     session = session or http_session("lookup")
     admitted = ADMISSIBLE if admitted is None else admitted
@@ -211,11 +275,26 @@ def fetch(kind: str, value: str, session: requests.Session | None = None,
                                  not_found={}, attempts=2)
             attributes = (reply.get("data") or {}).get("attributes")
             return (datacite_arxiv_to_item(value, attributes), None) if attributes else None
-        reply = request_json(session, "GET", f"{CROSSREF}/works/{norm_doi(value)}",
+        doi = norm_doi(value)
+        reply = request_json(session, "GET", f"{CROSSREF}/works/{doi}",
                              params=mailto(), not_found={}, attempts=2)
+        work = reply.get("message")
+        attributes = None
+        if not work:
+            reply = request_json(session, "GET", f"{DATACITE}/dois/{doi}",
+                                 not_found={}, attempts=2)
+            attributes = (reply.get("data") or {}).get("attributes")
     except (requests.RequestException, RuntimeError) as exc:
         raise RegistryUnavailable(f"{type(exc).__name__}: {exc}") from exc
-    work = reply.get("message")
+    if attributes:
+        if not _clean(((attributes.get("titles") or [{}])[0]).get("title", "")):
+            return None
+        general = (attributes.get("types") or {}).get("resourceTypeGeneral")
+        counts_as = _DATACITE_TYPES.get(general)
+        if counts_as not in admitted or counts_as not in _ITEM_TYPES:
+            raise NotAdmitted("Scriptorium does not admit this kind of publication (DataCite"
+                              f" type {general or 'not given'})")
+        return datacite_record_to_item(doi, attributes), None
     if not work or not _clean((work.get("title") or [""])[0]):
         return None
     if work.get("type") not in admitted or work.get("type") not in _ITEM_TYPES:
