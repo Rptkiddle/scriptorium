@@ -1,5 +1,5 @@
-"""The weekly schedule: the worker queues the surveillance and the backup once,
-at the moment the settings name, and runs them as jobs."""
+"""The schedule: the worker queues the surveillance and the backup once, at
+the moments the settings name, and runs them as jobs."""
 
 import datetime
 
@@ -45,7 +45,47 @@ def test_the_surveillance_and_the_backup_are_queued_once_at_their_moment(db, tmp
 def test_a_moment_missed_by_more_than_the_grace_waits_for_next_week(db, tmp_path):
     now = current(tmp_path)
     assert schedule.due(db, now, MONDAY_3 + datetime.timedelta(hours=13)) == []
-    assert schedule.due(db, current(tmp_path, surveillance__day="off"), MONDAY_3) == []
+    off = current(tmp_path, surveillance__day="off", backup__day="off")
+    assert schedule.due(db, off, MONDAY_3) == []
+
+
+def test_a_daily_surveillance_has_a_moment_every_day(tmp_path):
+    daily = current(tmp_path, surveillance__day="daily", surveillance__hour=5)
+    thursday_noon = datetime.datetime(2026, 12, 3, 12, 0)
+    assert schedule.moment(daily, thursday_noon) == datetime.datetime(2026, 12, 3, 5, 0)
+    assert schedule.moment(daily, thursday_noon, after=True) == datetime.datetime(2026, 12, 4, 5, 0)
+    assert schedule.moment(daily, datetime.datetime(2026, 12, 3, 4, 59)) == \
+        datetime.datetime(2026, 12, 2, 5, 0)
+    # the backup keeps its own day, at the same hour
+    assert schedule.moment(daily, thursday_noon, of="backup") == datetime.datetime(2026, 11, 30, 5, 0)
+    assert schedule.moment(daily, thursday_noon, after=True, of="backup") == \
+        datetime.datetime(2026, 12, 7, 5, 0)
+
+
+def test_a_daily_surveillance_runs_every_day_and_the_backup_once_a_week(db, tmp_path):
+    daily = current(tmp_path, surveillance__day="daily", backup__day="wednesday")
+
+    def kinds(ids):
+        return [r["kind"] for r in db.execute(
+            "SELECT kind FROM jobs WHERE id = ANY(%s) ORDER BY id", (ids,)).fetchall()]
+    queued = [kinds(schedule.due(db, daily, MONDAY_3 + datetime.timedelta(days=d, minutes=1)))
+              for d in range(8)]
+    assert queued == [["surveillance", "acquisition"]] * 2 + \
+        [["surveillance", "acquisition", "backup"]] + [["surveillance", "acquisition"]] * 5
+    assert schedule.due(db, daily, MONDAY_3 + datetime.timedelta(days=7, minutes=2)) == []
+    payloads = [r["payload"]["scheduled"] for r in db.execute(
+        "SELECT payload FROM jobs WHERE kind = 'surveillance' ORDER BY id").fetchall()]
+    assert payloads[:2] == ["2026-11-30T03:00", "2026-12-01T03:00"] and len(set(payloads)) == 8
+
+
+def test_the_backup_runs_weekly_when_the_surveillance_is_off_or_on_another_day(db, tmp_path):
+    off = current(tmp_path, surveillance__day="off")
+    ids = schedule.due(db, off, MONDAY_3)
+    assert [r["kind"] for r in db.execute("SELECT kind FROM jobs").fetchall()] == ["backup"]
+    assert len(ids) == 1 and schedule.moment(off, MONDAY_3) is None
+    friday = current(tmp_path, surveillance__day="friday", backup__day="off")
+    assert schedule.due(db, friday, datetime.datetime(2026, 12, 4, 3, 5)) != []
+    assert db.execute("SELECT count(*) AS n FROM jobs WHERE kind = 'backup'").fetchone()["n"] == 1
 
 
 def test_the_worker_runs_a_surveillance_and_a_backup_as_jobs(db, empty_schema, tmp_path, monkeypatch):

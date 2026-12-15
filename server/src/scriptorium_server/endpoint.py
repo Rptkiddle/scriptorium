@@ -789,8 +789,8 @@ def build(api: Callable[[], object]) -> FastMCP:
         confirm: ConfirmInput = False,
     ) -> dict:
         """ADMIN. See or start the worker's runs: surveillance, acquisition and backup. start
-        returns a preview first. The settings surveillance.day and surveillance.hour set the
-        scheduled moment."""
+        returns a preview first. The settings surveillance.day, surveillance.hour and
+        backup.day set the scheduled moments."""
         return await served(ctx, "POST", "/v1/admin/runs", {
             "action": action, "kind": kind, "dry_run": dry_run or None, "count": count,
             "confirm": confirm or None})

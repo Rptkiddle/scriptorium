@@ -40,16 +40,11 @@ def page() -> str:
 
 def contents(conn: psycopg.Connection) -> dict:
     """The page's figures: the number of items, of each type, and of items
-    the latest finished weekly surveillance added (those of the last seven
-    days when none has run)."""
+    the surveillance added in the last seven days."""
     size = retrieval.collection_size(conn)
     added = conn.execute(
-        "WITH run AS (SELECT started_at, finished_at FROM jobs WHERE kind = 'surveillance'"
-        "             AND status = 'done' ORDER BY finished_at DESC LIMIT 1)"
-        " SELECT count(*) AS n FROM items i WHERE i.provenance_kind = 'surveillance' AND"
-        " CASE WHEN EXISTS (SELECT 1 FROM run)"
-        "      THEN i.added_at BETWEEN (SELECT started_at FROM run) AND (SELECT finished_at FROM run)"
-        "      ELSE i.added_at >= now() - interval '7 days' END").fetchone()["n"]
+        "SELECT count(*) AS n FROM items WHERE provenance_kind = 'surveillance'"
+        " AND added_at >= now() - interval '7 days'").fetchone()["n"]
     return {"items": size["items"], "by_type": size["by_type"], "added_last_week": added}
 
 

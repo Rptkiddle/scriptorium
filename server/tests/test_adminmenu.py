@@ -73,7 +73,8 @@ def test_overview_gives_the_state_on_one_page(world):
     assert reply["members"] == {"active": 2, "admins": 1, "active_last_7_days": 0}
     assert reply["settings_changed_from_default"]["limits.per_request"] == "250"
     assert reply["schedule"]["last_surveillance"] is None and reply["schedule"]["queued_or_running"] == []
-    assert reply["schedule"]["next_surveillance_and_backup"][11:] == "03:00"
+    assert reply["schedule"]["next_scheduled_surveillance"][11:] == "03:00"
+    assert reply["schedule"]["next_scheduled_backup"] == reply["schedule"]["next_scheduled_surveillance"]
     assert set(reply["tools"]) == {"admin_settings", "admin_members", "admin_venues",
                                    "admin_runs", "admin_jobs"}
 
@@ -258,3 +259,6 @@ def test_a_schedule_change_that_starts_a_run_says_so(world):
     assert "2026-11-30T08:00" in earlier["starts_a_run"] and "within a minute" in earlier["starts_a_run"]
     assert "starts_a_run" not in ask("surveillance.hour", "11")["preview"]  # still to come
     assert "starts_a_run" not in ask("surveillance.day", "thursday")["preview"]
+    assert "starts_a_run" not in ask("surveillance.day", "daily")["preview"]  # today's has run
+    tuesday = ask("surveillance.day", "daily", now + datetime.timedelta(days=1))["preview"]
+    assert "2026-12-01T03:00" in tuesday["starts_a_run"] and "the surveillance within" in tuesday["starts_a_run"]

@@ -34,6 +34,7 @@ DATABASE_ENV = "SCRIPTORIUM_DATABASE_ADDRESS"
 # Settings an environment variable, when set, overrides.
 ENVIRONMENT = {"database.address": DATABASE_ENV, "grobid.address": "SCRIPTORIUM_GROBID_ADDRESS"}
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+EVERY_DAY = "daily"
 
 
 AT_ONCE = "at once"
@@ -119,14 +120,21 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("backup.days_kept", 14,
             "Backups older than this many days are removed.", _between(1, 3650),
             "a whole number from 1 to 3650", effect=NEXT_RUN, host=True),
-    Setting("surveillance.day", "monday",
-            "Day of the week on which the worker surveils the subscribed"
-            " venues and then writes the backup. `off` switches the schedule off (a run"
-            " can still be started by hand).",
+    Setting("backup.day", "monday",
+            "Day of the week on which the worker writes the backup, at the hour of"
+            " surveillance.hour and after the surveillance of that day. `off` switches the"
+            " scheduled backup off (one can still be started by hand).",
             lambda v: v in DAYS or v == "off",
             "a day of the week in lower case, e.g. monday, or off", effect=AT_ONCE),
+    Setting("surveillance.day", "monday",
+            "When the worker surveils the subscribed venues: a day of the week for one run"
+            " a week, or `daily` for a run every day. `off` switches the scheduled"
+            " surveillance off (a run can still be started by hand).",
+            lambda v: v in DAYS or v in (EVERY_DAY, "off"),
+            "a day of the week in lower case, e.g. monday, or daily, or off", effect=AT_ONCE),
     Setting("surveillance.hour", 3,
-            "Hour of that day (0-23, server time) at which the surveillance starts.",
+            "Hour of the day (0-23, server time) at which the surveillance starts, and the"
+            " backup on its day.",
             _between(0, 23), "a whole number from 0 to 23", effect=AT_ONCE),
     Setting("surveillance.window_days", 90,
             "How many days back, by publication date, each surveillance run asks the venues for."

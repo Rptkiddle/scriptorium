@@ -875,8 +875,8 @@ def surveil(
     in the last days that passes the surveillance rules becomes an item, unless
     the collection holds it; recent items without an abstract are looked
     up again. Items get their vectors from the worker afterwards. The
-    worker runs this every week by the settings surveillance.day and
-    surveillance.hour; this command runs it by hand, at once. Run again,
+    worker runs this every week or every day by the settings surveillance.day
+    and surveillance.hour; this command runs it by hand, at once. Run again,
     it adds only what is new. The key is the OPENALEX_API_KEY environment
     variable, else the setting."""
     from scriptorium_server import surveillance

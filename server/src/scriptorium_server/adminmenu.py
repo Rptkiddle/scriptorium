@@ -88,7 +88,6 @@ def overview(conn: psycopg.Connection, current: settings.Settings, device: str =
         "SELECT source, version, count(*) AS n FROM extractions GROUP BY 1, 2 ORDER BY 1, 2")}
     left_alone = {r["host"]: f"until {r['until']:%Y-%m-%d %H:%M} ({r['reason']})" for r in conn.execute(
         "SELECT host, until, reason FROM host_stops WHERE until > now() ORDER BY host")}
-    upcoming = schedule.moment(current, now, after=True)
     last = {kind: next(iter(_past_runs(current, kind, 1)), None) for kind in RUN_KINDS}
     return {
         "server": {"version": __version__, "commit": os.environ.get("SCRIPTORIUM_COMMIT", ""),
@@ -102,8 +101,7 @@ def overview(conn: psycopg.Connection, current: settings.Settings, device: str =
         "outside_hosts_left_alone": left_alone,
         "pdf_uploads": {"waiting": uploads.get("waiting", 0), "running": uploads.get("running", 0),
                         "done": uploads.get("done", 0), "failed": uploads.get("failed", 0)},
-        "schedule": {"next_surveillance_and_backup":
-                         upcoming.isoformat(timespec="minutes") if upcoming else "switched off",
+        "schedule": {**_upcoming(current, now),
                      "last_surveillance": last["surveillance"],
                      "last_acquisition": last["acquisition"], "last_backup": last["backup"],
                      "queued_or_running": _open_runs(conn)},
@@ -153,14 +151,18 @@ def settings_request(conn: psycopg.Connection, member: dict, current: settings.S
               "takes_effect": setting["takes_effect"], "what_it_does": setting["explanation"]}
     if change["from"] == change["to"]:
         return {"changed": False, "note": f"{name} is {change['to']} already"}
-    if name in ("surveillance.day", "surveillance.hour"):
+    if name in ("surveillance.day", "surveillance.hour", "backup.day"):
         # a moment moved into the last hours counts as reached and not yet run
-        at = schedule.waiting(conn, current.with_value(name, checked), now)
-        if at is not None and schedule.waiting(conn, current, now) is None:
+        changed = current.with_value(name, checked)
+        started = {of: at for of in schedule.RUNS
+                   if (at := schedule.waiting(conn, changed, now, of=of)) is not None
+                   and schedule.waiting(conn, current, now, of=of) is None}
+        if started:
+            at = next(iter(started.values()))
             change["starts_a_run"] = (
                 f"the new moment, {at.isoformat(timespec='minutes')}, has passed less than"
                 f" {schedule.GRACE.seconds // 3600} hours ago and has not run: the worker starts"
-                " the surveillance and the backup within a minute of this change")
+                f" the {' and the '.join(started)} within a minute of this change")
     if not confirm:
         return _preview(change)
     settings.set_value(name, checked, path)
@@ -275,6 +277,13 @@ def _venue(row: dict) -> dict:
 # -- runs -----------------------------------------------------------------------
 
 
+def _upcoming(current: settings.Settings, now: datetime.datetime) -> dict:
+    """The next scheduled moment of the surveillance and of the backup."""
+    moments = {of: schedule.moment(current, now, after=True, of=of) for of in schedule.RUNS}
+    return {f"next_scheduled_{of}": at.isoformat(timespec="minutes") if at else "switched off"
+            for of, at in moments.items()}
+
+
 def _past_runs(current: settings.Settings, kind: str, count: int) -> list[dict]:
     """The newest finished or started runs of a kind, from their folders:
     surveillance runs from the run folders, backups from the backup folder."""
@@ -322,9 +331,7 @@ def runs_request(conn: psycopg.Connection, member: dict, current: settings.Setti
     if kind is not None and kind not in RUN_KINDS:
         raise Invalid("kind must be surveillance, acquisition or backup")
     if action == "list":
-        upcoming = schedule.moment(current, now or datetime.datetime.now(), after=True)
-        return {"next_scheduled_surveillance_and_backup":
-                    upcoming.isoformat(timespec="minutes") if upcoming else "switched off",
+        return {**_upcoming(current, now or datetime.datetime.now()),
                 "queued_or_running": _open_runs(conn),
                 "runs": [r for k in ([kind] if kind else RUN_KINDS)
                          for r in _past_runs(current, k, count)]}

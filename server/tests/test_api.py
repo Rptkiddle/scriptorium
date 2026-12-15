@@ -112,9 +112,9 @@ def test_the_web_page_is_open_and_its_contents_need_a_login(world):
     assert "Scriptorium" in page.text and "/v1/contents" in page.text
     assert world.client.get("/v1/contents").json() == {
         "items": 5, "by_type": {"journalArticle": 4, "conferencePaper": 1}, "added_last_week": 5}
-    world.db.execute("INSERT INTO jobs (kind, status, started_at, finished_at) VALUES"
-                     " ('surveillance', 'done', now() - interval '2 hours', now() - interval '1 hour')")
-    world.db.execute("UPDATE items SET added_at = now() - interval '90 minutes' WHERE doi = '10.1000/a'")
+    # the figure counts what the surveillance added in the last seven days
+    world.db.execute("UPDATE items SET added_at = now() - interval '8 days' WHERE doi <> '10.1000/a'")
+    world.db.execute("UPDATE items SET added_at = now() - interval '6 days' WHERE doi = '10.1000/a'")
     world.db.commit()
     assert world.client.get("/v1/contents").json()["added_last_week"] == 1
     assert [r["request"] for r in log(world)] == ["contents", "contents"]  # the page itself is not logged

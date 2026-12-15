@@ -42,7 +42,8 @@ def test_set_rejects_unknown_name(path):
 
 @pytest.mark.parametrize(("name", "value"), [
     ("limits.per_request", 0), ("limits.per_request", "many"), ("limits.per_request", True),
-    ("surveillance.hour", 24), ("surveillance.day", "Sunday"), ("data.folder", "srv/data"),
+    ("surveillance.hour", 24), ("surveillance.day", "Sunday"), ("surveillance.day", "nightly"),
+    ("backup.day", "daily"), ("data.folder", "srv/data"),
     ("database.address", "sqlite:///x"), ("grobid.address", "localhost:8070"),
     ("sources.contact_email", "not an address"), ("backup.days_kept", "3.5"),
 ])
