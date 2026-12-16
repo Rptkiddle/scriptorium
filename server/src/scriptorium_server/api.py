@@ -10,6 +10,7 @@ bodies are checked against the models below; a field that does not exist
 is refused, so a mistyped input is never silently ignored.
 """
 
+import datetime
 import hashlib
 from collections.abc import Callable
 from pathlib import Path
@@ -18,7 +19,8 @@ from urllib.parse import quote
 
 from fastapi import FastAPI, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response,
+                               StreamingResponse)
 from pydantic import BaseModel, ConfigDict, Field
 
 from scriptorium_server import (__version__, adminmenu, auth, endpoint, exchange, history,
@@ -901,6 +903,35 @@ def create_app(connect: auth.Connect, embedder: Embedder, settings: Settings,
                 raise auth.Refused(400, "clearing a history deletes it for good; send confirm")
             return history.clear(conn, member["id"])
         return serve(request, "history/clear", body.model_dump(), run)
+
+    @app.post("/v1/history/export")
+    def history_export(request: Request) -> Any:
+        """A link to the user's whole history as one JSON file, for a quarter
+        of an hour: every entry with the request as it was made and the reply
+        as it was given."""
+        def run(conn, member):
+            token = links.make(conn, "history", member["id"], {}, EXPORT_MINUTES, uses=3)
+            return unlogged({"link": f"{public_address(request)}/export/history/{token}",
+                             "minutes": EXPORT_MINUTES}, minutes=EXPORT_MINUTES)
+        return serve(request, "history/export", {}, run)
+
+    @app.get("/export/history/{token}", include_in_schema=False)
+    def history_by_link(token: str) -> Response:
+        with connect() as conn:
+            row = links.use(conn, "history", token)
+            conn.commit()
+        if row is None:
+            return JSONResponse({"error": "this link has been used up or is no longer valid;"
+                                          " ask Scriptorium for a new one"}, status_code=410)
+
+        def pieces():
+            with connect() as conn:
+                yield from history.export(conn, row["member"])
+        name = f"scriptorium-history-{datetime.date.today().isoformat()}.json"
+        return StreamingResponse(pieces(), media_type="application/json", headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff"})
 
     # -- the admin menu ------------------------------------------------------------
     # For admins only (403 otherwise). A request that changes something

@@ -4,6 +4,7 @@ log and limits, and every find and inspect request."""
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pytest
 
@@ -257,6 +258,41 @@ def test_a_users_history_is_their_own_searches_from_the_usage_log(world):
     theirs = post("/v1/history", json={}, headers=other).json()["entries"]
     assert [e["asked"] for e in theirs] == ["protein folding"]
     assert post("/v1/history/show", json={"entry": theirs[0]["entry"]}).status_code == 404  # not one's own
+
+
+def test_a_user_exports_their_whole_history_as_one_json_file(world):
+    post = world.client.post
+    post("/v1/search/items", json={"query": "echo chambers", "filters": {"year_from": 2021}, "count": 2})
+    post("/v1/search/passages", json={"query": "like-minded news"})
+    post("/v1/lookup", json={"inputs": ["10.1000/a"]})
+    post("/v1/facets", json={"field": "year"})                    # not a history entry
+    other = {"Authorization": f"Bearer {world.other}"}
+    post("/v1/notice/accept", json={"notice": notice.text_id()}, headers=other)
+    post("/v1/search/items", json={"query": "protein folding"}, headers=other)
+
+    reply = post("/v1/history/export", json={}).json()
+    assert reply["minutes"] == 15 and "/export/history/" in reply["link"]
+    assert [r["reply"] for r in log(world) if r["request"] == "history/export"] == [
+        {"link": "(a link; not kept in the log)", "minutes": 15}]
+    plain = TestClient(world.app)                                # the link itself is the key
+    got = plain.get(urlparse(reply["link"]).path)
+    assert got.status_code == 200 and got.headers["content-type"].startswith("application/json")
+    assert 'filename="scriptorium-history-' in got.headers["content-disposition"]
+    exported = got.json()
+    assert [e["kind"] for e in exported["entries"]] == [
+        "lookup", "search in full text", "search by meaning"]     # newest first, hers only
+    by_meaning = exported["entries"][-1]
+    assert by_meaning["asked"] == "echo chambers" and by_meaning["filters"] == {"year_from": 2021}
+    assert by_meaning["inputs"]["count"] == 2 and by_meaning["agent"] == "test-agent"
+    assert [r["rank"] for r in by_meaning["returned"]["ranking"]] == [1, 2]
+    in_text = exported["entries"][1]
+    assert in_text["results"] == len(in_text["returned"]["passages"])
+    assert all(p["text"] for p in in_text["returned"]["passages"])  # the paragraphs she was shown
+    assert "protein folding" not in got.text
+    assert plain.get("/export/history/not-a-link").status_code == 410
+    for _ in range(2):
+        assert plain.get(got.request.url.path).status_code == 200  # three uses
+    assert plain.get(got.request.url.path).status_code == 410
 
 
 def test_a_user_clears_their_history_for_good_and_only_on_the_web_page(world):

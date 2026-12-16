@@ -155,6 +155,8 @@ def answer(path: str, body: dict) -> dict | None:
         found = [e for e in HISTORY if body.get("contains", "").lower() in json.dumps(e).lower()]
         offset = body.get("offset", 0)
         return {"total": len(found), "entries": found[offset:offset + body.get("count", 50)]}
+    if path == "/v1/history/export":
+        return {"link": "/export/history/sample", "minutes": 15}
     if path == "/v1/history/clear":
         deleted = len(HISTORY)
         HISTORY.clear()
@@ -225,6 +227,11 @@ class Preview(BaseHTTPRequestHandler):
             return self.send(200, "image/svg+xml", (WEB / "initial.svg").read_bytes())
         if path == "/auth/login":
             return self.send(303, "text/plain", b"", Location="/")
+        if path == "/export/history/sample":
+            text = json.dumps({"exported": "2026-12-16T15:00:00+01:00", "entries": [
+                {**e, "inputs": {"query": e.get("asked", "")}, "returned": {}} for e in HISTORY]}, indent=1)
+            return self.send(200, "application/json", text.encode(),
+                             Content_Disposition='attachment; filename="scriptorium-history-sample.json"')
         if path == "/export/sample":
             return self.send(200, "text/plain", b"A sample file.\n",
                              Content_Disposition='attachment; filename="sample.bib"')

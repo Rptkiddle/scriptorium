@@ -1903,6 +1903,25 @@
     "summary": "History Clear"
    }
   },
+  "/v1/history/export": {
+   "post": {
+    "description": "A link to the user's whole history as one JSON file, for a quarter\nof an hour: every entry with the request as it was made and the reply\nas it was given.",
+    "operationId": "history_export_v1_history_export_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response History Export V1 History Export Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "History Export"
+   }
+  },
   "/v1/history/show": {
    "post": {
     "description": "One entry of the user's history: the keys of the items it returned,\nin their order, and the first of those items as they are now.",

@@ -5,9 +5,13 @@ the items it returned (auth.handle). A history entry is one such row of a
 request that looks for items: a search by meaning, a search in full text, a
 lookup, or a listing by filters. Listing the items of a collection, counting,
 and a later page of a listing are not entries. A user sees their own rows
-only. A user may clear their history: the log rows of their searches,
-listings and lookups are then deleted, for good.
+only. A user may export their history as one file, and may clear it: the
+log rows of their searches, listings and lookups are then deleted, for good.
 """
+
+import datetime
+import json
+from collections.abc import Iterator
 
 import psycopg
 
@@ -84,6 +88,26 @@ def entry(conn: psycopg.Connection, member: int, entry_id: int) -> dict:
     else:
         keys = [r.get("key") for r in reply.get("ranking") or []]
     return {**_shown(row), "keys": list(dict.fromkeys(k for k in keys if k))}
+
+
+def export(conn: psycopg.Connection, member: int) -> Iterator[str]:
+    """The user's whole history as the pieces of one JSON document:
+    {"exported", "entries"}, the entries newest first. Each entry has what
+    listing() gives, and with it "inputs", the request as it was made, and
+    "returned", the reply as it was given: the items or paragraphs in their
+    order, with the text the user was shown. The rows are read as they are
+    written out, so a long history is never held whole."""
+    now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    yield '{"exported": ' + json.dumps(now) + ', "entries": ['
+    with conn.cursor(name="history_export") as rows:
+        rows.execute(
+            f"SELECT l.id, l.at, l.request, l.inputs, l.reply, l.client_version, l.agent,"
+            f" {_RESULTS} AS results FROM usage_log l"
+            f" WHERE l.member = %s AND {_ENTRY} ORDER BY l.at DESC, l.id DESC", (member,))
+        for n, row in enumerate(rows):
+            entry = {**_shown(row), "inputs": row["inputs"] or {}, "returned": row["reply"] or {}}
+            yield ("," if n else "") + "\n" + json.dumps(entry, ensure_ascii=False)
+    yield "\n]}\n"
 
 
 def clear(conn: psycopg.Connection, member: int) -> dict:
