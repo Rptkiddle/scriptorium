@@ -1314,6 +1314,11 @@
 
   async function loadItems() {
     const seq = ++itemSeq, note = $("list-note");
+    // Nothing is listed until something is asked for: a query, a filter, or another order
+    // (the summary line's "added last week").
+    const searching = Boolean(state.q) || Object.keys(filters()).length > 0 || state.order !== "year";
+    $("listing").hidden = !searching;
+    if (!searching) { $("item-list").replaceChildren(); note.textContent = ""; return; }
     note.textContent = "Loading…";
     try {
       const meaning = byMeaning();
@@ -1323,7 +1328,6 @@
                                    fields: SHOWN });
       if (seq !== itemSeq) return;
       const total = meaning ? reply.items.length : reply.total;
-      const searching = Boolean(state.q) || Object.keys(filters()).length > 0;
       $("item-list").replaceChildren(...reply.items.map(itemRow));
       showSelection();
       const counted = fmt.format(total) + (total === 1 ? " item" : " items");
