@@ -341,11 +341,12 @@
       <a href="#about" data-jump="about-start">Get started</a>
       <a href="#about" data-jump="about-review">Systematic reviews</a>
       <a href="#about" data-jump="about-know">Good to know</a>
+      <a href="#about" data-jump="about-technical">Technical details</a>
     </nav>
 
     <h2 id="about-access">How do I access Scriptorium?</h2>
-    <p>You will need a lab account (<a href="https://societal-analytics.nl">https://societal-analytics.nl</a>)
-      and any agent that supports remote MCP servers.</p>
+    <p>You will need a <strong>lab account</strong> (<a href="https://societal-analytics.nl">https://societal-analytics.nl</a>)
+      and any <strong>agent that supports remote MCP servers</strong>.</p>
     <p><strong>Through your agent.</strong> You ask your agent in your own words, and it searches
       Scriptorium, reads from it and maintains collections for you. This is the main way to use
       Scriptorium. Read on for how to
@@ -440,8 +441,8 @@
     <p>Your agent should come back with a short list of articles, each with its authors, year and
       journal, and tell you how it searched. Full sentences tend to work better than keywords,
       because Scriptorium searches by meaning (using embeddings).</p>
-    <p>If the agent answers from its own memory or starts searching the web, you can say "Please use
-      Scriptorium for this." If it tells you it cannot find Scriptorium, the connection is not set up
+    <p>If the agent answers from its own memory or starts searching the web, you can say <em>"Please use
+      Scriptorium for this."</em> If it tells you it cannot find Scriptorium, the connection is not set up
       yet, and the <a href="#about" data-jump="about-setup">setup steps above</a> are the place to
       look.</p>
 
@@ -461,7 +462,7 @@
     <blockquote>"How does the second one measure diversity?"</blockquote>
     <p>Where Scriptorium holds the full text, the agent can search for the relevant passages and
       answer from them (with citation). You can ask it to show you the passage it relied on, and you
-      can keep going: "Do the others measure it the same way?"</p>
+      can keep going: <em>"Do the others measure it the same way?"</em></p>
     <p>Scriptorium does not hold the full text of every publication. When it is missing, your agent
       will say so, and it may suggest that you provide the PDF.
       <a href="#about" data-jump="about-step-7">Step 7</a> explains how you can do this.</p>
@@ -496,18 +497,18 @@
     <h3>Other things you can ask</h3>
     <p>Some more examples:</p>
     <ul>
-      <li>"Is this paper in Scriptorium?", followed by a title or a DOI.</li>
-      <li>"Add this paper to my collection", followed by a DOI.</li>
-      <li>"What has been added on this topic in the last month?"</li>
-      <li>"Which of the papers in my collection have full text?"</li>
-      <li>"What do the papers in my collection say about filter bubbles? Quote the passages."</li>
-      <li>"Give me the BibTeX entries for these."</li>
+      <li><em>"Is this paper in Scriptorium?"</em>, followed by a title or a DOI.</li>
+      <li><em>"Add this paper to my collection"</em>, followed by a DOI.</li>
+      <li><em>"What has been added on this topic in the last month?"</em></li>
+      <li><em>"Which of the papers in my collection have full text?"</em></li>
+      <li><em>"What do the papers in my collection say about filter bubbles? Quote the passages."</em></li>
+      <li><em>"Give me the BibTeX entries for these."</em></li>
     </ul>
     <p class="top"><a href="#about" data-jump="about">Back to top</a></p>
 
     <h2 id="about-review">Can I use Scriptorium to perform a systematic literature review using
       method X?</h2>
-    <p>For now, only partially, through for example directing your agent to follow an external
+    <p>For now, <strong>only partially</strong>, through for example directing your agent to follow an external
       procedure.</p>
     <ul>
       <li>It is a permissively curated collection (admitting a large number of venues with potential
@@ -522,18 +523,18 @@
 
     <h2 id="about-know">Good to know</h2>
     <ul>
-      <li>On privacy: Scriptorium does not see what you and your agent say to each other. It records
+      <li><strong>On privacy:</strong> Scriptorium does not see what you and your agent say to each other. It records
         the searches and lookups made by you and your agent only, as well as what records it
         returned. You can see them under <a href="#history">History</a> and delete them there at any
         time.</li>
-      <li>On performance: Scriptorium provides a structured route for your agent to interface with a
+      <li><strong>On performance:</strong> Scriptorium provides a structured route for your agent to interface with a
         large literature collection, including procedures and instructions for doing so (which are
         under continuous development). The quality of this interaction will in large part be
         influenced by the model your agent uses. For example, a small locally-hosted agent with a
         limited context window (i.e., 'memory') will produce far less impressive results than a
         frontier model. For now, this is a noticeable trade-off, but with each passing day, small
         models are getting more and more capable; so it will not be for long.</li>
-      <li>On copyright: Scriptorium automatically retrieves and shares full text only for open-access
+      <li><strong>On copyright:</strong> Scriptorium automatically retrieves and shares full text only for open-access
         publications that are not subject to distribution restrictions (e.g., CC-BY). For any other
         publications you have the option to upload your own PDFs
         (<a href="#about" data-jump="about-step-7">as above</a>); either via agent or web interface.
@@ -541,6 +542,11 @@
         who have uploaded the same publication themselves, thereby demonstrating access. We are
         looking at ways to widen access to full text, so stay tuned!</li>
     </ul>
+    <p class="top"><a href="#about" data-jump="about">Back to top</a></p>
+
+    <h2 id="about-technical">Technical details</h2>
+    <p>Scriptorium is open source (AGPL-3.0-or-later). The code and its technical documentation
+      are on GitHub: <a href="https://github.com/Rptkiddle/scriptorium">github.com/Rptkiddle/scriptorium</a>.</p>
     <p class="top"><a href="#about" data-jump="about">Back to top</a></p>
   </section>
 
