@@ -273,6 +273,21 @@
   #about .steps li { margin: .7rem 0; padding-left: .2rem; }
   #about .steps li::marker { color: var(--accent); font-weight: 600; }
   #about q { font-style: italic; }
+  #about h3 { font-size: 1.02rem; margin: 1.5rem 0 .3rem; }
+  /* the lozenge of the banner's divider opens each heading; its red centre opens each subheading */
+  #about > h2::before, #about > h3::before { content: ""; display: inline-block; background: no-repeat center / contain; }
+  #about > h2::before { width: 1.05rem; height: 1.05rem; margin-right: .45rem; vertical-align: -.1em;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='436 7 28 26'%3E%3Cpath d='M 450 9 L 462 20 L 450 31 L 438 20 Z' fill='%23d4a62a' stroke='%238a6a12' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M 450 15 L 455.5 20 L 450 25 L 444.5 20 Z' fill='%23b8321f'/%3E%3C/svg%3E"); }
+  #about > h3::before { width: .6rem; height: .6rem; margin-right: .4rem; vertical-align: .05em;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='443.5 14 13 12'%3E%3Cpath d='M 450 15 L 455.5 20 L 450 25 L 444.5 20 Z' fill='%23b8321f'/%3E%3C/svg%3E"); }
+  #about blockquote { margin: .6rem 0; padding: .5rem .9rem; border-left: 3px solid var(--highlight); background: var(--surface); border-radius: 0 6px 6px 0; font-style: italic; }
+  #about .contents { display: flex; flex-wrap: wrap; gap: .2rem 1rem; margin: 1.5rem 0 0; font-size: .95rem; }
+  #about .contents span { color: var(--muted); }
+  #about .top { margin: 1rem 0 0; font-size: .88rem; }
+  #about details.tool { border: 1px solid var(--line); border-radius: 8px; margin: .5rem 0; padding: 0 .9rem; background: var(--surface); }
+  #about details.tool summary { cursor: pointer; font-weight: 600; padding: .6rem 0; }
+  #about details.tool[open] { padding-bottom: .6rem; }
+  #about details.tool .command { background: var(--bg); margin-top: .4rem; }
   .command { display: flex; align-items: flex-start; gap: .6rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .7rem .8rem; }
   .command code { flex: 1; background: none; border: 0; padding: 0; font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere; }
   code { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .05rem .3rem; overflow-wrap: anywhere; }
@@ -300,12 +315,14 @@
   <section id="about">
     <p class="lead">Scriptorium is a self-maintaining collection of academic literature hosted by the
       <a href="https://societal-analytics.nl">Societal Analytics Lab</a>, and a set of tools for
-      working with it via agents (LLMs). It holds weekly-updated verified metadata for more than two
-      million journal articles, conference papers and preprints for 2020+ from the permissively
-      curated set of venues we follow. It also holds full text for more than 700k open access
-      publications, and users can additionally upload their closed-access articles for personal
-      use.</p>
-    <p class="builders">Scriptorium is being built by Rupert Kiddle and Wouter van Atteveldt. We
+      interfacing with it using AI agents (LLMs). It holds weekly-updated verified metadata for more
+      than two million journal articles, conference papers and preprints for 2020+ from the
+      permissively curated set of venues we follow. It also holds full text for more than 1M+ open
+      access publications, and users can additionally upload their closed-access articles for
+      personal use. As it is under ongoing development, we will be adding new features
+      regularly.</p>
+    <p class="builders">Scriptorium is being built by Rupert Kiddle and Wouter van Atteveldt. It
+      exists as an open-source alternative to commercial tools such as Elicit or Consensus. We
       welcome your suggestions and feedback! Be aware that while it is under development, there may
       be problems or outages. For questions or help, please contact
       <a href="mailto:r.t.kiddle@vu.nl">r.t.kiddle@vu.nl</a>.</p>
@@ -317,73 +334,214 @@
       <p id="error" class="error" role="alert"></p>
     </div>
 
-    <h2>Two ways to use Scriptorium</h2>
-    <p><strong>Through your AI agent.</strong> You ask your agent in your own words, and it searches
-      Scriptorium, reads from it and keeps collections for you. This is the main way to use
-      Scriptorium.</p>
-    <p><strong>On this website.</strong> You search the same collection yourself, look through your
+    <nav class="contents" aria-label="On this page">
+      <span>On this page:</span>
+      <a href="#about" data-jump="about-access">Access</a>
+      <a href="#about" data-jump="about-setup">Set up your agent</a>
+      <a href="#about" data-jump="about-start">Get started</a>
+      <a href="#about" data-jump="about-review">Systematic reviews</a>
+      <a href="#about" data-jump="about-know">Good to know</a>
+    </nav>
+
+    <h2 id="about-access">How do I access Scriptorium?</h2>
+    <p>You will need a lab account (<a href="https://societal-analytics.nl">https://societal-analytics.nl</a>)
+      and any agent that supports remote MCP servers.</p>
+    <p><strong>Through your agent.</strong> You ask your agent in your own words, and it searches
+      Scriptorium, reads from it and maintains collections for you. This is the main way to use
+      Scriptorium. Read on for how to
+      <a href="#about" data-jump="about-setup">set up your agent</a>.</p>
+    <p><strong>Here, on this website.</strong> You can also search the database yourself, browse your
       collections, export or import items. The website and your agent share one account, so a
       collection your agent makes appears here, and the other way round.</p>
 
-    <h2>Set up your agent</h2>
-    <p>Scriptorium works with any agent that supports remote MCP servers. Add a server with these
-      settings:</p>
+    <h2 id="about-setup">How do I set up my agent?</h2>
+    <p>If you are familiar with connectors / MCPs:</p>
     <ul>
-      <li>Address: <code id="mcp-address"></code></li>
+      <li>Server URL: <code class="mcp-address"></code></li>
       <li>OAuth client ID: <code>scriptorium-mcp</code> (no secret)</li>
-      <li>Callback port: <code>8914</code></li>
     </ul>
-    <p>For example, in Claude Code, run this command once in a terminal:</p>
-    <div class="command">
-      <code id="mcp-command"></code>
-      <button type="button" class="quiet" id="mcp-copy">Copy</button>
-    </div>
-    <ol>
-      <li>Start your agent and type <code>/mcp</code>.</li>
-      <li>Choose <code>scriptorium</code> and authenticate. Your browser opens the lab login.</li>
-      <li>At your first question, Scriptorium asks you to accept a short notice about what it
-        records.</li>
-    </ol>
-    <p>Support for chat apps, such as the Claude and ChatGPT apps, is coming very soon.</p>
+    <p>If you are not familiar, below you will find instructions for use with Nebula (VU) or
+      commercial agentic tools (Claude Code, Claude, ChatGPT).</p>
 
-    <h2>A first walkthrough</h2>
-    <ol class="steps">
-      <li><strong>Search with your agent.</strong> Ask for literature on a topic, ideally with some
-        scoping filters. For example: <q>Find journal articles from 2026 on news recommender systems
-        and the diversity of news people consume.</q> Your agent should report which specific search
-        tools it used and what it found.</li>
-      <li><strong>Ask what a publication says.</strong> For example: <q>How does the first one
-        measure diversity?</q> Your agent can answer from a publication's full text where Scriptorium
-        has it. Where it does not, your agent may suggest you provide the PDF to Scriptorium so it may
-        parse the full text and store it for you.</li>
-      <li><strong>Save a collection.</strong> Ask your agent: <q>Save these in a collection called
-        news diversity.</q> A collection is a named list of items that belongs to you.</li>
-      <li><strong>Look through it on this website.</strong> Open <a href="#collections">Collections</a>
-        and choose <em>Show items</em>. Each item shows its type (journal article, conference paper
-        or preprint), its authors, year and venue, and abstract.</li>
-      <li><strong>Export your references.</strong> <em>Export .bib</em> gives you a file for your
-        reference manager or your manuscript.</li>
-      <li><strong>Upload PDFs for full text.</strong> A collection shows how many of its items have
-        full text. For the others, choose <em>Upload PDFs</em> and hand in the PDFs you have.
-        Scriptorium checks each PDF, reads its text and then discards the file. From then on your
-        agent can work with the full text of those publications.</li>
-      <li><strong>Find it again later.</strong> <a href="#history">History</a> lists your and your
-        agent's searches. You can repeat a search, keep its results as a collection, or clear your
-        history.</li>
-    </ol>
+    <details class="tool">
+      <summary>Nebula (VU)</summary>
+      <p>Nebula is VU's own LLM service, run by the Network Institute. You can use its models in a
+        coding agent such as opencode, and add Scriptorium to that agent. For detailed steps, see
+        Section 7 of the
+        <a href="https://geo-mahdi.github.io/nebula-coding-agents-tutorial/#7-finding-literature-with-scriptorium">Nebula
+        coding agents tutorial</a>.</p>
+    </details>
 
-    <h2>Good to know</h2>
+    <details class="tool">
+      <summary>Claude Code (terminal)</summary>
+      <ol>
+        <li>Run this command once in a terminal:
+          <div class="command">
+            <code id="mcp-command"></code>
+            <button type="button" class="quiet" id="mcp-copy">Copy</button>
+          </div></li>
+        <li>Start Claude Code and type <code>/mcp</code>.</li>
+        <li>Choose <code>scriptorium</code> and authenticate. Your browser will open the lab
+          login.</li>
+      </ol>
+      <p>If the connection stops working later, type <code>/mcp</code> and authenticate again.</p>
+    </details>
+
+    <details class="tool">
+      <summary>Claude (desktop app or web)</summary>
+      <ol>
+        <li>Settings &gt; Plugins &gt; Connectors &gt; Find and Add &gt; Add &gt; Add Custom
+          Connector</li>
+        <li>Server URL: <code class="mcp-address"></code></li>
+        <li>Name: <code>Scriptorium</code></li>
+        <li>Sign-in Method: <code>OAuth</code> and OAuth Client: <code>Your own OAuth
+          client</code></li>
+        <li>Client ID <code>scriptorium-mcp</code>. Leave the client secret empty.</li>
+        <li>Save, then press Connect. Your browser will open the lab login.</li>
+      </ol>
+    </details>
+
+    <details class="tool">
+      <summary>ChatGPT (app or web)</summary>
+      <ol>
+        <li>Settings &gt; Plugins &gt; Browse directory &gt; Add custom MCP server</li>
+        <li>Name: <code>Scriptorium</code> (description optional)</li>
+        <li>Connection: <code class="mcp-address"></code> (Server URL)</li>
+        <li>Authentication: OAuth.</li>
+        <li>Open "Advanced OAuth settings" and set:
+          <ul>
+            <li>Registration method: "User-Defined OAuth Client"</li>
+            <li>OAuth client ID: <code>scriptorium-mcp</code></li>
+            <li>OAuth client secret: leave empty</li>
+            <li>Token endpoint auth method: <code>none</code></li>
+            <li>OpenID support: untick "OIDC enabled"</li>
+            <li>(leave all other settings as they are)</li>
+          </ul></li>
+        <li>Tick "I understand and want to continue" and create the server.</li>
+        <li>Connect. Your browser will open the lab login.</li>
+      </ol>
+    </details>
+    <p class="top"><a href="#about" data-jump="about">Back to top</a></p>
+
+    <h2 id="about-start">How do I get started with Scriptorium?</h2>
+    <p>An 'agent' is just any AI assistant that you talk to in a chat window, in ordinary language,
+      and that can do things on your behalf (e.g., run searches or access files). Once Scriptorium
+      is connected (<a href="#about" data-jump="about-setup">see above</a>), interacting with our
+      collection of literature becomes one of those things. If you are just getting started, there
+      is no search syntax to learn as such. You can just describe what you are after, the agent
+      searches Scriptorium for you, it tells you what it found, and you can iterate from there.</p>
+    <p>For example, you can:</p>
+
+    <h3 id="about-step-1">1. Ask for literature on a topic</h3>
+    <p>Describe what you are looking for in a sentence or two, the way you would explain it to a
+      colleague. For example:</p>
+    <blockquote>"Use Scriptorium to find journal articles from 2026 on how news recommender systems
+      affect the diversity of news people consume."</blockquote>
+    <p>Your agent should come back with a short list of articles, each with its authors, year and
+      journal, and tell you how it searched. Full sentences tend to work better than keywords,
+      because Scriptorium searches by meaning (using embeddings).</p>
+    <p>If the agent answers from its own memory or starts searching the web, you can say "Please use
+      Scriptorium for this." If it tells you it cannot find Scriptorium, the connection is not set up
+      yet, and the <a href="#about" data-jump="about-setup">setup steps above</a> are the place to
+      look.</p>
+
+    <h3 id="about-step-2">2. Tell it what you think of the results</h3>
+    <p>The first list may be a starting point. Read it, and then say what you would say to a
+      colleague:</p>
+    <blockquote>"These are mostly about how the algorithms are built. I am more interested in studies
+      with real users. Could you include conference papers as well? Perhaps use terms like 'user
+      study' and 'online evaluation'"</blockquote>
+    <p>The agent searches again with what it has learned from you. This back and forth is where an
+      agent helps most. Scriptorium returns search results quickly and provides a consistent search
+      surface through standardized and verified item metadata and both item-level and
+      paragraph-level embedding representations.</p>
+
+    <h3 id="about-step-3">3. Ask something specific about what a publication says</h3>
+    <p>Once something looks promising, you can ask about its content without opening it:</p>
+    <blockquote>"How does the second one measure diversity?"</blockquote>
+    <p>Where Scriptorium holds the full text, the agent can search for the relevant passages and
+      answer from them (with citation). You can ask it to show you the passage it relied on, and you
+      can keep going: "Do the others measure it the same way?"</p>
+    <p>Scriptorium does not hold the full text of every publication. When it is missing, your agent
+      will say so, and it may suggest that you provide the PDF.
+      <a href="#about" data-jump="about-step-7">Step 7</a> explains how you can do this.</p>
+
+    <h3 id="about-step-4">4. Keep what you found</h3>
+    <p>When you have a set of papers you want to hold on to, ask for it:</p>
+    <blockquote>"Save the ones we discussed in a collection called news diversity."</blockquote>
+    <p>A collection is a named list of items that belongs to you. It stays in Scriptorium, so you can
+      return to it in a later conversation, or here on the website. For now, collections are
+      strictly personal, but we will add shared collections in a future update.</p>
+
+    <h3 id="about-step-5">5. Look through it on this website</h3>
+    <p>Open <a href="#collections">Collections</a> and choose <em>Show items</em>. Each item shows its
+      type (journal article, conference paper or preprint), its authors, year and venue, and
+      abstract.</p>
+
+    <h3 id="about-step-6">6. Export your references</h3>
+    <p><em>Export .bib</em> gives you a file for your reference manager or your manuscript. You can
+      also ask your agent to provide this.</p>
+
+    <h3 id="about-step-7">7. Upload PDFs for full text</h3>
+    <p>A collection will show how many of its items already have full text. For the others, choose
+      <em>Upload PDFs</em> and hand in the PDFs you have on your computer. Scriptorium verifies the
+      identity of each PDF, extracts its text, develops representations, and then discards the file.
+      From then on your agent can work with the full text of those publications.</p>
+
+    <h3 id="about-step-8">8. Find it again later</h3>
+    <p><a href="#history">History</a> lists all of your interactions with Scriptorium, including
+      which tools your agent used, how it used them, and which results were returned. You can repeat
+      a search, keep its results as a collection, export your history, or delete it.</p>
+
+    <h3>Other things you can ask</h3>
+    <p>Some more examples:</p>
+    <ul>
+      <li>"Is this paper in Scriptorium?", followed by a title or a DOI.</li>
+      <li>"Add this paper to my collection", followed by a DOI.</li>
+      <li>"What has been added on this topic in the last month?"</li>
+      <li>"Which of the papers in my collection have full text?"</li>
+      <li>"What do the papers in my collection say about filter bubbles? Quote the passages."</li>
+      <li>"Give me the BibTeX entries for these."</li>
+    </ul>
+    <p class="top"><a href="#about" data-jump="about">Back to top</a></p>
+
+    <h2 id="about-review">Can I use Scriptorium to perform a systematic literature review using
+      method X?</h2>
+    <p>For now, only partially, through for example directing your agent to follow an external
+      procedure.</p>
+    <ul>
+      <li>It is a permissively curated collection (admitting a large number of venues with potential
+        relevance to social scientific research; filtered by language (EN) and quality conditions),
+        but it is not a complete collection, and a complete search should include other
+        databases.</li>
+      <li>Currently, it provides 'essential' tools for agent interactions, but it does not yet
+        specify long-running agentic or human-in-the-loop workflows. We will develop this in 2027,
+        with the aim to allow users to specify and share such workflows in a collaborative space.
+        This will also allow for connecting to other tools, such as ASReview.</li>
+    </ul>
+
+    <h2 id="about-know">Good to know</h2>
     <ul>
       <li>On privacy: Scriptorium does not see what you and your agent say to each other. It records
         the searches and lookups made by you and your agent only, as well as what records it
         returned. You can see them under <a href="#history">History</a> and delete them there at any
         time.</li>
-      <li>At this moment, Scriptorium automatically retrieves and shares full text only for
-        open-access publications. For any other publication you have the option to upload your own
-        PDFs; either via agent or web interface. Scriptorium then works with its full text for you,
-        and shares it only with other users who have uploaded the same publication themselves. We are
+      <li>On performance: Scriptorium provides a structured route for your agent to interface with a
+        large literature collection, including procedures and instructions for doing so (which are
+        under continuous development). The quality of this interaction will in large part be
+        influenced by the model your agent uses. For example, a small locally-hosted agent with a
+        limited context window (i.e., 'memory') will produce far less impressive results than a
+        frontier model. For now, this is a noticeable trade-off, but with each passing day, small
+        models are getting more and more capable; so it will not be for long.</li>
+      <li>On copyright: Scriptorium automatically retrieves and shares full text only for open-access
+        publications that are not subject to distribution restrictions (e.g., CC-BY). For any other
+        publications you have the option to upload your own PDFs
+        (<a href="#about" data-jump="about-step-7">as above</a>); either via agent or web interface.
+        Scriptorium extracts its full text for you, and shares this mined data only with other users
+        who have uploaded the same publication themselves, thereby demonstrating access. We are
         looking at ways to widen access to full text, so stay tuned!</li>
     </ul>
+    <p class="top"><a href="#about" data-jump="about">Back to top</a></p>
   </section>
 
   <section id="notice" hidden>
@@ -1528,7 +1686,14 @@
     });
   }
   const command = `claude mcp add --transport http --scope user --client-id scriptorium-mcp --callback-port 8914 scriptorium ${location.origin}/mcp`;
-  $("mcp-address").textContent = location.origin + "/mcp";
+  for (const place of document.querySelectorAll(".mcp-address")) place.textContent = location.origin + "/mcp";
+  for (const link of document.querySelectorAll("[data-jump]")) {
+    // the address's # part names the tab, so a link within the About page scrolls instead
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      $(link.dataset.jump).scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
   $("mcp-command").textContent = command;
   $("mcp-copy").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(command); $("mcp-copy").textContent = "Copied"; }
