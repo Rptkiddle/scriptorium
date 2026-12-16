@@ -25,7 +25,15 @@ services:
       - shared_buffers=${DB_SHARED_BUFFERS:-2GB}
       - -c
       - maintenance_work_mem=${DB_MAINTENANCE_WORK_MEM:-1GB}
-    shm_size: 1gb
+      - -c
+      - max_worker_processes=${DB_MAX_WORKER_PROCESSES:-8}
+      - -c
+      - max_parallel_workers=${DB_MAX_WORKER_PROCESSES:-8}
+      - -c
+      - max_wal_size=${DB_MAX_WAL_SIZE:-1GB}
+    # Parallel index builds keep the index in shared memory: for a fast build
+    # of a large vector index, at least the maintenance_work_mem of that build.
+    shm_size: ${DB_SHM_SIZE:-1gb}
     volumes:
       - ${SCRIPTORIUM_DATA:?set SCRIPTORIUM_DATA in .env}/postgres:/var/lib/postgresql/data
     healthcheck:
